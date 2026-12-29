@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: flockr-pg
+    restart: unless-stopped
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-flockr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-flockr}
+    volumes:
+      - flockr_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-flockr} -d ${POSTGRES_DB:-flockr}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  electric:
+    image: electricsql/electric:latest
+    container_name: flockr-electric
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flockr}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-flockr}?sslmode=disable
+      ELECTRIC_INSECURE: "true"
+
+  flockr:
+    build: .
+    platform: linux/amd64
+    image: flockr:latest
+    container_name: flockr
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      electric:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-flockr}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-flockr}?sslmode=disable
+      ELECTRIC_URL: http://electric:3000
+      FLOCKR_MACHINE: ${FLOCKR_MACHINE:-flockr}
+      TRACES_PORT: "8791"
+    ports:
+      - "127.0.0.1:8788:8787"
+      - "127.0.0.1:8790:8789"
+      - "127.0.0.1:8791:8791"
+    volumes:
+      - flockr_data:/app/data
+      - ./pi-auth:/home/flockr/.pi/agent
+      - ./bin:/app/bin:ro
+      - ./web/dist:/app/web/dist:ro
+      - ./scripts/pi-infer.ts:/app/scripts/pi-infer.ts:ro
+    command: ["/app/bin/clankr"]
+
+volumes:
+  flockr_pg:
+  flockr_data:

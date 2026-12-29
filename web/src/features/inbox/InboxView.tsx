@@ -1,0 +1,103 @@
+import { MessageResponse } from "../../components/ai-elements/message";
+import { demoMode, useDemo } from "../issues/useWorkDemo";
+import { useMutation } from "@tanstack/react-query";
+import { api } from "../../api/v1";
+import { CircleAlert } from "lucide-react";
+import { EmptyState, PageHeader, SectionTitle } from "../../components/app-kit";
+import type { DecisionRow } from "../../db/collections";
+
+export interface InboxViewProps {
+  decisions: DecisionRow[];
+  onFlash: (msg: string) => void;
+}
+
+function decodeBase64UTF8(raw: string): string {
+  const bin = atob(raw);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function parseDecisionOptions(options: string[] | string): string[] {
+  if (Array.isArray(options) && options.length > 0) {
+    return options.map(String);
+  }
+  if (typeof options === "string" && options) {
+    try {
+      const parsed = JSON.parse(decodeBase64UTF8(options));
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(String);
+    } catch {
+      try {
+        const parsed = JSON.parse(options);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(String);
+      } catch {
+        return [];
+      }
+    }
+  }
+  return [];
+}
+
+export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFlash: (msg: string) => void }) {
+  const demo = useDemo();
+  const resolveDecisionMut = useMutation({
+    mutationFn: async (input: { id: string; chosen: string }) => {
+      if (demoMode) return demo.resolve(input.id);
+      const { error } = await api.POST("/api/v1/decisions/{id}/resolve", {
+        params: { path: { id: input.id } },
+        body: { chosen: input.chosen },
+      });
+      if (error) throw new Error("Failed to resolve decision");
+    },
+    onSuccess: () => {
+      onFlash("Decision resolved");
+    },
+  });
+
+  const options = parseDecisionOptions(d.options);
+  return (
+    <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
+      <h3 className="font-semibold">{d.title}</h3>
+      {d.context && <details className="mt-1 max-w-prose">
+        <summary className="cursor-pointer py-2 font-medium text-zinc-600 hover:text-zinc-950">Decision details</summary>
+        <MessageResponse mode="static" className="leading-relaxed">{d.context}</MessageResponse>
+      </details>}
+      {resolveDecisionMut.isSuccess ? <p role="status">Resolved · {resolveDecisionMut.variables.chosen}</p> :
+        <div className="mt-2 flex flex-wrap gap-2 max-sm:flex-col">
+          {!options.length && <p role="alert">Options unavailable. Refresh before deciding.</p>}
+          {options.map(opt => (
+            <button type="button" key={opt} disabled={resolveDecisionMut.isPending}
+              className="ui-secondary"
+              onClick={() => resolveDecisionMut.mutate({ id: d.id, chosen: opt })}>
+              {resolveDecisionMut.isPending && resolveDecisionMut.variables.chosen === opt ? "Saving…" : opt}
+            </button>
+          ))}
+        </div>}
+      {resolveDecisionMut.isError && <p role="alert" className="mt-2 text-red-700">Could not confirm your decision. Check the inbox before trying again.</p>}
+    </div>
+  );
+}
+
+export function InboxView({ decisions, onFlash }: InboxViewProps) {
+  return (
+    <>
+      <PageHeader title="Inbox" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="workspace-body">
+          {decisions.length === 0 ? (
+            <EmptyState title="No decisions waiting" description="Agent requests will appear here." />
+          ) : (
+            <section>
+              <SectionTitle count={decisions.length}>
+                <CircleAlert className="text-amber-700" size={18} />Needs you
+              </SectionTitle>
+              <div className="ui-list">
+                {decisions.map(d => <Decision key={d.id} decision={d} onFlash={onFlash} />)}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

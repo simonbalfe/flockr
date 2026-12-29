@@ -1,0 +1,5133 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Meta Graph and Marketing API",
+    "description": "Hand-written subset of the Graph API and Marketing API at https://graph.facebook.com. Auth is a Bearer access token. Ad account IDs are numeric in params; paths carry the act_ prefix. Budgets and bids are in the account currency's minor units. Graph returns only id unless fields is set.",
+    "version": "v23.0"
+  },
+  "paths": {
+    "/v23.0/me": {
+      "get": {
+        "summary": "Get the token's user",
+        "operationId": "getMe",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/me/adaccounts": {
+      "get": {
+        "summary": "List ad accounts the token can access",
+        "operationId": "listMyAdAccounts",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/me/businesses": {
+      "get": {
+        "summary": "List businesses the token's user belongs to",
+        "operationId": "listMyBusinesses",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}": {
+      "get": {
+        "summary": "Get an ad account",
+        "operationId": "getAdAccount",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/campaigns": {
+      "get": {
+        "summary": "List campaigns in an ad account",
+        "operationId": "listCampaigns",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effective_status",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of effective statuses to include, for example [\"ACTIVE\",\"PAUSED\"]. Allowed: ACTIVE, PAUSED, DELETED, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ARCHIVED, ADSET_PAUSED, IN_PROCESS, WITH_ISSUES.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_preset",
+            "in": "query",
+            "required": false,
+            "description": "Preset for insights sub-fields requested in fields.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "this_month",
+                "last_month",
+                "this_quarter",
+                "maximum",
+                "data_maximum",
+                "last_3d",
+                "last_7d",
+                "last_14d",
+                "last_28d",
+                "last_30d",
+                "last_90d",
+                "last_week_mon_sun",
+                "last_week_sun_sat",
+                "last_quarter",
+                "last_year",
+                "this_week_mon_today",
+                "this_week_sun_today",
+                "this_year"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a campaign",
+        "operationId": "createCampaign",
+        "description": "Budgets are in the account currency's minor units (cents for USD). Set status PAUSED to avoid delivery.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/adsets": {
+      "get": {
+        "summary": "List ad sets in an ad account",
+        "operationId": "listAdSets",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effective_status",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of effective statuses to include, for example [\"ACTIVE\",\"PAUSED\"]. Allowed: ACTIVE, PAUSED, DELETED, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ARCHIVED, ADSET_PAUSED, IN_PROCESS, WITH_ISSUES.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an ad set",
+        "operationId": "createAdSet",
+        "description": "Budgets and bid_amount are in minor units. Set status PAUSED to avoid delivery.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdSetCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/ads": {
+      "get": {
+        "summary": "List ads in an ad account",
+        "operationId": "listAds",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effective_status",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of effective statuses to include, for example [\"ACTIVE\",\"PAUSED\"]. Allowed: ACTIVE, PAUSED, DELETED, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ARCHIVED, ADSET_PAUSED, IN_PROCESS, WITH_ISSUES.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an ad",
+        "operationId": "createAd",
+        "description": "New ads enter review. Set status PAUSED to avoid delivery.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/adcreatives": {
+      "get": {
+        "summary": "List ad creatives in an ad account",
+        "operationId": "listAdCreatives",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an ad creative",
+        "operationId": "createAdCreative",
+        "description": "Identical creatives return the ID of the existing one.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdCreativeCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/adimages": {
+      "get": {
+        "summary": "List ad images in an ad account",
+        "operationId": "listAdImages",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hashes",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of image hashes to filter by.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "Filter by image name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minwidth",
+            "in": "query",
+            "required": false,
+            "description": "Minimum width.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "minheight",
+            "in": "query",
+            "required": false,
+            "description": "Minimum height.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Upload an ad image",
+        "operationId": "createAdImage",
+        "description": "Returns images keyed by filename with hash, url, width and height. Use the hash as image_hash in a creative.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdImageCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an ad image from the account",
+        "operationId": "deleteAdImage",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hash",
+            "in": "query",
+            "required": true,
+            "description": "Hash of the image to remove.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "image_id",
+            "in": "query",
+            "required": false,
+            "description": "Image ID to remove.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/advideos": {
+      "get": {
+        "summary": "List ad videos in an ad account",
+        "operationId": "listAdVideos",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "required": false,
+            "description": "Filter by video name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Upload an ad video",
+        "operationId": "createAdVideo",
+        "description": "Use file_url for a hosted file. Chunked uploads use upload_phase. Large file uploads are sent as multipart form data with source.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdVideoCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an ad video from the account",
+        "operationId": "deleteAdVideo",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "video_id",
+            "in": "query",
+            "required": true,
+            "description": "Video ID to remove.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/insights": {
+      "get": {
+        "summary": "Get insights for an ad account",
+        "operationId": "getAdAccountInsights",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "description": "Aggregation level.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "account",
+                "campaign",
+                "adset",
+                "ad"
+              ]
+            }
+          },
+          {
+            "name": "date_preset",
+            "in": "query",
+            "required": false,
+            "description": "Reporting window preset. Ignored when time_range or time_ranges is set. Default last_30d.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "this_month",
+                "last_month",
+                "this_quarter",
+                "maximum",
+                "data_maximum",
+                "last_3d",
+                "last_7d",
+                "last_14d",
+                "last_28d",
+                "last_30d",
+                "last_90d",
+                "last_week_mon_sun",
+                "last_week_sun_sat",
+                "last_quarter",
+                "last_year",
+                "this_week_mon_today",
+                "this_week_sun_today",
+                "this_year"
+              ]
+            }
+          },
+          {
+            "name": "time_range",
+            "in": "query",
+            "required": false,
+            "description": "JSON object {\"since\":\"YYYY-MM-DD\",\"until\":\"YYYY-MM-DD\"}.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_ranges",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of time_range objects. Overrides date_preset, time_range and time_increment.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_increment",
+            "in": "query",
+            "required": false,
+            "description": "all_days (default), monthly, or an integer 1 to 90 for daily-sized buckets.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated breakdowns, for example age,gender,country,region,publisher_platform,platform_position,device_platform,impression_device,product_id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated action breakdowns, for example action_type (default), action_device, action_destination. Needs actions in fields.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_attribution_windows",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated windows, for example 1d_click,7d_click,1d_view. Default is 7d_click and 1d_view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_report_time",
+            "in": "query",
+            "required": false,
+            "description": "When actions are counted.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "impression",
+                "conversion",
+                "mixed",
+                "lifetime"
+              ]
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "A single field with _ascending or _descending suffix, for example spend_descending.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "summary",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to include in the summary section.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "default_summary",
+            "in": "query",
+            "required": false,
+            "description": "Include a default summary section.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "use_unified_attribution_setting",
+            "in": "query",
+            "required": false,
+            "description": "Use the ad set's attribution setting.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/customaudiences": {
+      "get": {
+        "summary": "List custom audiences",
+        "operationId": "listCustomAudiences",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pixel_id",
+            "in": "query",
+            "required": false,
+            "description": "Only audiences associated with this pixel.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a custom audience",
+        "operationId": "createCustomAudience",
+        "description": "Creates an empty audience. Add people with POST /{custom_audience_id}/users.",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomAudienceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/customconversions": {
+      "get": {
+        "summary": "List custom conversions",
+        "operationId": "listCustomConversions",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a custom conversion",
+        "operationId": "createCustomConversion",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomConversionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/adspixels": {
+      "get": {
+        "summary": "List pixels in an ad account",
+        "operationId": "listAdsPixels",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a pixel",
+        "operationId": "createAdsPixel",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdsPixelCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/assigned_users": {
+      "get": {
+        "summary": "List users assigned to an ad account",
+        "operationId": "listAdAccountAssignedUsers",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "business",
+            "in": "query",
+            "required": true,
+            "description": "Business ID associated with the ad account.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Assign a user to an ad account",
+        "operationId": "assignAdAccountUser",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignedUserChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a user from an ad account",
+        "operationId": "unassignAdAccountUser",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "description": "Business or system user ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/delivery_estimate": {
+      "get": {
+        "summary": "Estimate audience size for targeting and optimization goal",
+        "operationId": "getAdAccountDeliveryEstimate",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "optimization_goal",
+            "in": "query",
+            "required": true,
+            "description": "Optimization goal, for example REACH, LINK_CLICKS, OFFSITE_CONVERSIONS, LANDING_PAGE_VIEWS, IMPRESSIONS.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targeting_spec",
+            "in": "query",
+            "required": true,
+            "description": "JSON targeting object.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promoted_object",
+            "in": "query",
+            "required": false,
+            "description": "JSON promoted_object, same shape as on an ad set.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/reachestimate": {
+      "get": {
+        "summary": "Estimate reach for a targeting spec",
+        "operationId": "getAdAccountReachEstimate",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targeting_spec",
+            "in": "query",
+            "required": true,
+            "description": "JSON targeting object. countries is required inside geo_locations.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "object_store_url",
+            "in": "query",
+            "required": false,
+            "description": "App Store URL, for mobile app campaigns.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/act_{ad_account_id}/targetingsearch": {
+      "get": {
+        "summary": "Search targeting options valid for an ad account",
+        "operationId": "searchAdAccountTargeting",
+        "parameters": [
+          {
+            "name": "ad_account_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad account ID, digits only. The path already contains the act_ prefix.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search string.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{campaign_id}": {
+      "get": {
+        "summary": "Get a campaign",
+        "operationId": "getCampaign",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "description": "Campaign ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update a campaign",
+        "operationId": "updateCampaign",
+        "description": "Set status to PAUSED, ACTIVE, ARCHIVED or DELETED.",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "description": "Campaign ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a campaign",
+        "operationId": "deleteCampaign",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "description": "Campaign ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{campaign_id}/insights": {
+      "get": {
+        "summary": "Get insights for a campaign",
+        "operationId": "getCampaignInsights",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "description": "Campaign ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "description": "Aggregation level.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "account",
+                "campaign",
+                "adset",
+                "ad"
+              ]
+            }
+          },
+          {
+            "name": "date_preset",
+            "in": "query",
+            "required": false,
+            "description": "Reporting window preset. Ignored when time_range or time_ranges is set. Default last_30d.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "this_month",
+                "last_month",
+                "this_quarter",
+                "maximum",
+                "data_maximum",
+                "last_3d",
+                "last_7d",
+                "last_14d",
+                "last_28d",
+                "last_30d",
+                "last_90d",
+                "last_week_mon_sun",
+                "last_week_sun_sat",
+                "last_quarter",
+                "last_year",
+                "this_week_mon_today",
+                "this_week_sun_today",
+                "this_year"
+              ]
+            }
+          },
+          {
+            "name": "time_range",
+            "in": "query",
+            "required": false,
+            "description": "JSON object {\"since\":\"YYYY-MM-DD\",\"until\":\"YYYY-MM-DD\"}.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_ranges",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of time_range objects. Overrides date_preset, time_range and time_increment.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_increment",
+            "in": "query",
+            "required": false,
+            "description": "all_days (default), monthly, or an integer 1 to 90 for daily-sized buckets.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated breakdowns, for example age,gender,country,region,publisher_platform,platform_position,device_platform,impression_device,product_id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated action breakdowns, for example action_type (default), action_device, action_destination. Needs actions in fields.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_attribution_windows",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated windows, for example 1d_click,7d_click,1d_view. Default is 7d_click and 1d_view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_report_time",
+            "in": "query",
+            "required": false,
+            "description": "When actions are counted.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "impression",
+                "conversion",
+                "mixed",
+                "lifetime"
+              ]
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "A single field with _ascending or _descending suffix, for example spend_descending.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "summary",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to include in the summary section.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "default_summary",
+            "in": "query",
+            "required": false,
+            "description": "Include a default summary section.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "use_unified_attribution_setting",
+            "in": "query",
+            "required": false,
+            "description": "Use the ad set's attribution setting.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{campaign_id}/adsets": {
+      "get": {
+        "summary": "List ad sets in a campaign",
+        "operationId": "listCampaignAdSets",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "description": "Campaign ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effective_status",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of effective statuses to include, for example [\"ACTIVE\",\"PAUSED\"]. Allowed: ACTIVE, PAUSED, DELETED, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ARCHIVED, ADSET_PAUSED, IN_PROCESS, WITH_ISSUES.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{campaign_id}/ads": {
+      "get": {
+        "summary": "List ads in a campaign",
+        "operationId": "listCampaignAds",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "description": "Campaign ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effective_status",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of effective statuses to include, for example [\"ACTIVE\",\"PAUSED\"]. Allowed: ACTIVE, PAUSED, DELETED, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ARCHIVED, ADSET_PAUSED, IN_PROCESS, WITH_ISSUES.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{adset_id}": {
+      "get": {
+        "summary": "Get an ad set",
+        "operationId": "getAdSet",
+        "parameters": [
+          {
+            "name": "adset_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad set ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update an ad set",
+        "operationId": "updateAdSet",
+        "description": "A lowered budget must stay at least 10 percent above the amount already spent.",
+        "parameters": [
+          {
+            "name": "adset_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad set ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdSetUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an ad set",
+        "operationId": "deleteAdSet",
+        "parameters": [
+          {
+            "name": "adset_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad set ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{adset_id}/insights": {
+      "get": {
+        "summary": "Get insights for an ad set",
+        "operationId": "getAdSetInsights",
+        "parameters": [
+          {
+            "name": "adset_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad set ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "description": "Aggregation level.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "account",
+                "campaign",
+                "adset",
+                "ad"
+              ]
+            }
+          },
+          {
+            "name": "date_preset",
+            "in": "query",
+            "required": false,
+            "description": "Reporting window preset. Ignored when time_range or time_ranges is set. Default last_30d.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "this_month",
+                "last_month",
+                "this_quarter",
+                "maximum",
+                "data_maximum",
+                "last_3d",
+                "last_7d",
+                "last_14d",
+                "last_28d",
+                "last_30d",
+                "last_90d",
+                "last_week_mon_sun",
+                "last_week_sun_sat",
+                "last_quarter",
+                "last_year",
+                "this_week_mon_today",
+                "this_week_sun_today",
+                "this_year"
+              ]
+            }
+          },
+          {
+            "name": "time_range",
+            "in": "query",
+            "required": false,
+            "description": "JSON object {\"since\":\"YYYY-MM-DD\",\"until\":\"YYYY-MM-DD\"}.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_ranges",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of time_range objects. Overrides date_preset, time_range and time_increment.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_increment",
+            "in": "query",
+            "required": false,
+            "description": "all_days (default), monthly, or an integer 1 to 90 for daily-sized buckets.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated breakdowns, for example age,gender,country,region,publisher_platform,platform_position,device_platform,impression_device,product_id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated action breakdowns, for example action_type (default), action_device, action_destination. Needs actions in fields.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_attribution_windows",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated windows, for example 1d_click,7d_click,1d_view. Default is 7d_click and 1d_view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_report_time",
+            "in": "query",
+            "required": false,
+            "description": "When actions are counted.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "impression",
+                "conversion",
+                "mixed",
+                "lifetime"
+              ]
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "A single field with _ascending or _descending suffix, for example spend_descending.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "summary",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to include in the summary section.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "default_summary",
+            "in": "query",
+            "required": false,
+            "description": "Include a default summary section.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "use_unified_attribution_setting",
+            "in": "query",
+            "required": false,
+            "description": "Use the ad set's attribution setting.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{adset_id}/ads": {
+      "get": {
+        "summary": "List ads in an ad set",
+        "operationId": "listAdSetAds",
+        "parameters": [
+          {
+            "name": "adset_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad set ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effective_status",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of effective statuses to include, for example [\"ACTIVE\",\"PAUSED\"]. Allowed: ACTIVE, PAUSED, DELETED, PENDING_REVIEW, DISAPPROVED, PREAPPROVED, PENDING_BILLING_INFO, CAMPAIGN_PAUSED, ARCHIVED, ADSET_PAUSED, IN_PROCESS, WITH_ISSUES.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{adset_id}/delivery_estimate": {
+      "get": {
+        "summary": "Get delivery estimate for an ad set",
+        "operationId": "getAdSetDeliveryEstimate",
+        "parameters": [
+          {
+            "name": "adset_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad set ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{ad_id}": {
+      "get": {
+        "summary": "Get an ad",
+        "operationId": "getAd",
+        "parameters": [
+          {
+            "name": "ad_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update an ad",
+        "operationId": "updateAd",
+        "description": "Only fields set at creation can change. adset_id cannot change.",
+        "parameters": [
+          {
+            "name": "ad_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an ad",
+        "operationId": "deleteAd",
+        "parameters": [
+          {
+            "name": "ad_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{ad_id}/insights": {
+      "get": {
+        "summary": "Get insights for an ad",
+        "operationId": "getAdInsights",
+        "parameters": [
+          {
+            "name": "ad_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "description": "Aggregation level.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "account",
+                "campaign",
+                "adset",
+                "ad"
+              ]
+            }
+          },
+          {
+            "name": "date_preset",
+            "in": "query",
+            "required": false,
+            "description": "Reporting window preset. Ignored when time_range or time_ranges is set. Default last_30d.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "this_month",
+                "last_month",
+                "this_quarter",
+                "maximum",
+                "data_maximum",
+                "last_3d",
+                "last_7d",
+                "last_14d",
+                "last_28d",
+                "last_30d",
+                "last_90d",
+                "last_week_mon_sun",
+                "last_week_sun_sat",
+                "last_quarter",
+                "last_year",
+                "this_week_mon_today",
+                "this_week_sun_today",
+                "this_year"
+              ]
+            }
+          },
+          {
+            "name": "time_range",
+            "in": "query",
+            "required": false,
+            "description": "JSON object {\"since\":\"YYYY-MM-DD\",\"until\":\"YYYY-MM-DD\"}.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_ranges",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of time_range objects. Overrides date_preset, time_range and time_increment.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time_increment",
+            "in": "query",
+            "required": false,
+            "description": "all_days (default), monthly, or an integer 1 to 90 for daily-sized buckets.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated breakdowns, for example age,gender,country,region,publisher_platform,platform_position,device_platform,impression_device,product_id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_breakdowns",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated action breakdowns, for example action_type (default), action_device, action_destination. Needs actions in fields.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_attribution_windows",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated windows, for example 1d_click,7d_click,1d_view. Default is 7d_click and 1d_view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_report_time",
+            "in": "query",
+            "required": false,
+            "description": "When actions are counted.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "impression",
+                "conversion",
+                "mixed",
+                "lifetime"
+              ]
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "A single field with _ascending or _descending suffix, for example spend_descending.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "summary",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to include in the summary section.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "default_summary",
+            "in": "query",
+            "required": false,
+            "description": "Include a default summary section.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "use_unified_attribution_setting",
+            "in": "query",
+            "required": false,
+            "description": "Use the ad set's attribution setting.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{ad_id}/adcreatives": {
+      "get": {
+        "summary": "List creatives of an ad",
+        "operationId": "listAdAdCreatives",
+        "parameters": [
+          {
+            "name": "ad_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{ad_id}/previews": {
+      "get": {
+        "summary": "Get ad preview iframes",
+        "operationId": "getAdPreviews",
+        "parameters": [
+          {
+            "name": "ad_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ad_format",
+            "in": "query",
+            "required": true,
+            "description": "Preview placement.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DESKTOP_FEED_STANDARD",
+                "MOBILE_FEED_STANDARD",
+                "INSTAGRAM_STANDARD",
+                "INSTAGRAM_STORY",
+                "FACEBOOK_STORY_MOBILE",
+                "INSTAGRAM_REELS",
+                "RIGHT_COLUMN_STANDARD"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{creative_id}": {
+      "get": {
+        "summary": "Get an ad creative",
+        "operationId": "getAdCreative",
+        "parameters": [
+          {
+            "name": "creative_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad creative ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "thumbnail_width",
+            "in": "query",
+            "required": false,
+            "description": "Thumbnail width for thumbnail_url.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "thumbnail_height",
+            "in": "query",
+            "required": false,
+            "description": "Thumbnail height for thumbnail_url.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update an ad creative",
+        "operationId": "updateAdCreative",
+        "description": "Only name, adlabels and status are updatable.",
+        "parameters": [
+          {
+            "name": "creative_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad creative ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdCreativeUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an ad creative",
+        "operationId": "deleteAdCreative",
+        "parameters": [
+          {
+            "name": "creative_id",
+            "in": "path",
+            "required": true,
+            "description": "Ad creative ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{custom_audience_id}": {
+      "get": {
+        "summary": "Get a custom audience",
+        "operationId": "getCustomAudience",
+        "parameters": [
+          {
+            "name": "custom_audience_id",
+            "in": "path",
+            "required": true,
+            "description": "Custom audience ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Update a custom audience",
+        "operationId": "updateCustomAudience",
+        "parameters": [
+          {
+            "name": "custom_audience_id",
+            "in": "path",
+            "required": true,
+            "description": "Custom audience ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomAudienceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a custom audience",
+        "operationId": "deleteCustomAudience",
+        "description": "Ads using the audience stop running. Fails while lookalikes exist.",
+        "parameters": [
+          {
+            "name": "custom_audience_id",
+            "in": "path",
+            "required": true,
+            "description": "Custom audience ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{custom_audience_id}/users": {
+      "post": {
+        "summary": "Add users to a custom audience",
+        "operationId": "addCustomAudienceUsers",
+        "description": "Hash identifiers with SHA-256 before sending unless is_raw is true. Up to 10000 users per request.",
+        "parameters": [
+          {
+            "name": "custom_audience_id",
+            "in": "path",
+            "required": true,
+            "description": "Custom audience ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomAudienceUsers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove users from a custom audience",
+        "operationId": "removeCustomAudienceUsers",
+        "parameters": [
+          {
+            "name": "custom_audience_id",
+            "in": "path",
+            "required": true,
+            "description": "Custom audience ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomAudienceUsers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{page_id}": {
+      "get": {
+        "summary": "Get a Page",
+        "operationId": "getPage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "description": "Facebook Page ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{page_id}/posts": {
+      "get": {
+        "summary": "List a Page's published posts",
+        "operationId": "listPagePosts",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "description": "Facebook Page ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "Unix timestamp or date lower bound.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "description": "Unix timestamp or date upper bound.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{business_id}/owned_ad_accounts": {
+      "get": {
+        "summary": "List ad accounts owned by a business",
+        "operationId": "listBusinessOwnedAdAccounts",
+        "parameters": [
+          {
+            "name": "business_id",
+            "in": "path",
+            "required": true,
+            "description": "Business Manager ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Claim an existing ad account for a business",
+        "operationId": "claimBusinessAdAccount",
+        "parameters": [
+          {
+            "name": "business_id",
+            "in": "path",
+            "required": true,
+            "description": "Business Manager ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimAdAccount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{business_id}/client_ad_accounts": {
+      "get": {
+        "summary": "List ad accounts shared with a business as a client",
+        "operationId": "listBusinessClientAdAccounts",
+        "parameters": [
+          {
+            "name": "business_id",
+            "in": "path",
+            "required": true,
+            "description": "Business Manager ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{business_id}/owned_product_catalogs": {
+      "get": {
+        "summary": "List product catalogs owned by a business",
+        "operationId": "listBusinessCatalogs",
+        "parameters": [
+          {
+            "name": "business_id",
+            "in": "path",
+            "required": true,
+            "description": "Business Manager ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a product catalog",
+        "operationId": "createBusinessCatalog",
+        "parameters": [
+          {
+            "name": "business_id",
+            "in": "path",
+            "required": true,
+            "description": "Business Manager ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{catalog_id}": {
+      "get": {
+        "summary": "Get a product catalog",
+        "operationId": "getCatalog",
+        "parameters": [
+          {
+            "name": "catalog_id",
+            "in": "path",
+            "required": true,
+            "description": "Product catalog ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{catalog_id}/product_feeds": {
+      "get": {
+        "summary": "List product feeds of a catalog",
+        "operationId": "listCatalogProductFeeds",
+        "parameters": [
+          {
+            "name": "catalog_id",
+            "in": "path",
+            "required": true,
+            "description": "Product catalog ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{catalog_id}/products": {
+      "get": {
+        "summary": "List products of a catalog",
+        "operationId": "listCatalogProducts",
+        "parameters": [
+          {
+            "name": "catalog_id",
+            "in": "path",
+            "required": true,
+            "description": "Product catalog ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filtering",
+            "in": "query",
+            "required": false,
+            "description": "JSON array of {field, operator, value} filters, URL-encoded.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{catalog_id}/product_sets": {
+      "get": {
+        "summary": "List product sets of a catalog",
+        "operationId": "listCatalogProductSets",
+        "parameters": [
+          {
+            "name": "catalog_id",
+            "in": "path",
+            "required": true,
+            "description": "Product catalog ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to return. Without it Graph returns only id (and name on some nodes).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.after.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Pagination cursor from paging.cursors.before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/{pixel_id}/events": {
+      "post": {
+        "summary": "Send Conversions API events to a pixel",
+        "operationId": "sendPixelEvents",
+        "description": "Events cannot be read back from this edge. Use test_event_code to see events in Events Manager Test Events.",
+        "parameters": [
+          {
+            "name": "pixel_id",
+            "in": "path",
+            "required": true,
+            "description": "Pixel (dataset) ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PixelEvents"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v23.0/search": {
+      "get": {
+        "summary": "Search targeting options",
+        "operationId": "searchTargeting",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": true,
+            "description": "Search type.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "adinterest",
+                "adinterestsuggestion",
+                "adinterestvalid",
+                "adgeolocation",
+                "adlocale",
+                "adTargetingCategory",
+                "adeducationschool",
+                "adeducationmajor",
+                "adworkemployer",
+                "adworkposition"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search string. Required for most types.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "required": false,
+            "description": "With type adTargetingCategory.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "interests",
+                "behaviors",
+                "demographics",
+                "life_events",
+                "industries",
+                "income",
+                "family_statuses",
+                "user_device",
+                "user_os"
+              ]
+            }
+          },
+          {
+            "name": "location_types",
+            "in": "query",
+            "required": false,
+            "description": "With type adgeolocation. JSON array of country, country_group, region, city, zip, geo_market, electoral_district.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country_code",
+            "in": "query",
+            "required": false,
+            "description": "Limit geo searches to a country, for example US.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region_id",
+            "in": "query",
+            "required": false,
+            "description": "Limit geo searches to a region ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Targeting": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Ad set targeting spec.",
+        "properties": {
+          "geo_locations": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{countries, regions, cities, zips, custom_locations, location_types}"
+          },
+          "excluded_geo_locations": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Same shape as geo_locations."
+          },
+          "age_min": {
+            "type": "integer"
+          },
+          "age_max": {
+            "type": "integer"
+          },
+          "genders": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "description": "1 male, 2 female. Omit for all."
+          },
+          "locales": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "IDs from /search?type=adlocale."
+          },
+          "flexible_spec": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Groups of interests, behaviors, demographics, each {id, name}."
+            }
+          },
+          "exclusions": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Same keys as flexible_spec, excluded."
+          },
+          "interests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{id, name}"
+            }
+          },
+          "custom_audiences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{id}"
+            }
+          },
+          "excluded_custom_audiences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{id}"
+            }
+          },
+          "publisher_platforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "facebook",
+                "instagram",
+                "audience_network",
+                "messenger"
+              ]
+            }
+          },
+          "facebook_positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instagram_positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "messenger_positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audience_network_positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "device_platforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "mobile",
+                "desktop"
+              ]
+            }
+          },
+          "targeting_automation": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{advantage_audience: 0|1}"
+          }
+        }
+      },
+      "CampaignCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "objective",
+          "status",
+          "special_ad_categories"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "APP_INSTALLS",
+              "BRAND_AWARENESS",
+              "CONVERSIONS",
+              "EVENT_RESPONSES",
+              "LEAD_GENERATION",
+              "LINK_CLICKS",
+              "LOCAL_AWARENESS",
+              "MESSAGES",
+              "OFFER_CLAIMS",
+              "OUTCOME_APP_PROMOTION",
+              "OUTCOME_AWARENESS",
+              "OUTCOME_ENGAGEMENT",
+              "OUTCOME_LEADS",
+              "OUTCOME_SALES",
+              "OUTCOME_TRAFFIC",
+              "PAGE_LIKES",
+              "POST_ENGAGEMENT",
+              "PRODUCT_CATALOG_SALES",
+              "REACH",
+              "STORE_VISITS",
+              "VIDEO_VIEWS"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED"
+            ]
+          },
+          "special_ad_categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "EMPLOYMENT",
+                "HOUSING",
+                "CREDIT",
+                "ISSUES_ELECTIONS_POLITICS",
+                "ONLINE_GAMBLING_AND_GAMING",
+                "FINANCIAL_PRODUCTS_SERVICES"
+              ]
+            },
+            "description": "Use [] or [\"NONE\"] when no category applies."
+          },
+          "special_ad_category_country": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "buying_type": {
+            "type": "string"
+          },
+          "bid_strategy": {
+            "type": "string",
+            "enum": [
+              "LOWEST_COST_WITHOUT_CAP",
+              "LOWEST_COST_WITH_BID_CAP",
+              "COST_CAP",
+              "LOWEST_COST_WITH_MIN_ROAS"
+            ]
+          },
+          "daily_budget": {
+            "type": "string",
+            "description": "Minor currency units. Sets campaign budget optimization."
+          },
+          "lifetime_budget": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "spend_cap": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "start_time": {
+            "type": "string"
+          },
+          "stop_time": {
+            "type": "string"
+          },
+          "promoted_object": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "For example {pixel_id, custom_event_type} or {application_id, object_store_url}."
+          },
+          "is_skadnetwork_attribution": {
+            "type": "boolean"
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          },
+          "source_campaign_id": {
+            "type": "string"
+          },
+          "execution_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "validate_only",
+                "include_recommendations",
+                "synchronous_ad_review"
+              ]
+            },
+            "description": "validate_only checks the request without creating anything."
+          }
+        }
+      },
+      "CampaignUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "APP_INSTALLS",
+              "BRAND_AWARENESS",
+              "CONVERSIONS",
+              "EVENT_RESPONSES",
+              "LEAD_GENERATION",
+              "LINK_CLICKS",
+              "LOCAL_AWARENESS",
+              "MESSAGES",
+              "OFFER_CLAIMS",
+              "OUTCOME_APP_PROMOTION",
+              "OUTCOME_AWARENESS",
+              "OUTCOME_ENGAGEMENT",
+              "OUTCOME_LEADS",
+              "OUTCOME_SALES",
+              "OUTCOME_TRAFFIC",
+              "PAGE_LIKES",
+              "POST_ENGAGEMENT",
+              "PRODUCT_CATALOG_SALES",
+              "REACH",
+              "STORE_VISITS",
+              "VIDEO_VIEWS"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED",
+              "DELETED",
+              "ARCHIVED"
+            ]
+          },
+          "special_ad_category": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "EMPLOYMENT",
+              "HOUSING",
+              "CREDIT",
+              "ISSUES_ELECTIONS_POLITICS",
+              "ONLINE_GAMBLING_AND_GAMING",
+              "FINANCIAL_PRODUCTS_SERVICES"
+            ]
+          },
+          "special_ad_category_country": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bid_strategy": {
+            "type": "string",
+            "enum": [
+              "LOWEST_COST_WITHOUT_CAP",
+              "LOWEST_COST_WITH_BID_CAP",
+              "COST_CAP",
+              "LOWEST_COST_WITH_MIN_ROAS"
+            ]
+          },
+          "daily_budget": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "lifetime_budget": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "spend_cap": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "start_time": {
+            "type": "string"
+          },
+          "stop_time": {
+            "type": "string"
+          },
+          "promoted_object": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Same shape as on create."
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          },
+          "execution_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "validate_only",
+                "include_recommendations",
+                "synchronous_ad_review"
+              ]
+            },
+            "description": "validate_only checks the request without creating anything."
+          }
+        }
+      },
+      "AdSetCreate": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "daily_budget": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "lifetime_budget": {
+            "type": "string",
+            "description": "Minor currency units. Requires end_time."
+          },
+          "bid_amount": {
+            "type": "integer",
+            "description": "Minor currency units."
+          },
+          "bid_strategy": {
+            "type": "string",
+            "enum": [
+              "LOWEST_COST_WITHOUT_CAP",
+              "LOWEST_COST_WITH_BID_CAP",
+              "COST_CAP",
+              "LOWEST_COST_WITH_MIN_ROAS"
+            ]
+          },
+          "billing_event": {
+            "type": "string",
+            "enum": [
+              "APP_INSTALLS",
+              "IMPRESSIONS",
+              "LINK_CLICKS",
+              "NONE",
+              "OFFER_CLAIMS",
+              "PAGE_LIKES",
+              "POST_ENGAGEMENT",
+              "THRUPLAY",
+              "PURCHASE",
+              "LISTING_INTERACTION"
+            ]
+          },
+          "optimization_goal": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "APP_INSTALLS",
+              "AD_RECALL_LIFT",
+              "ENGAGED_USERS",
+              "EVENT_RESPONSES",
+              "IMPRESSIONS",
+              "LEAD_GENERATION",
+              "QUALITY_LEAD",
+              "LINK_CLICKS",
+              "OFFSITE_CONVERSIONS",
+              "PAGE_LIKES",
+              "POST_ENGAGEMENT",
+              "QUALITY_CALL",
+              "REACH",
+              "LANDING_PAGE_VIEWS",
+              "VISIT_INSTAGRAM_PROFILE",
+              "ENGAGED_PAGE_VIEWS",
+              "VALUE",
+              "THRUPLAY",
+              "DERIVED_EVENTS",
+              "APP_INSTALLS_AND_OFFSITE_CONVERSIONS",
+              "CONVERSATIONS",
+              "IN_APP_VALUE",
+              "SUBSCRIBERS",
+              "REMINDERS_SET",
+              "PROFILE_VISIT",
+              "AUTOMATIC_OBJECTIVE"
+            ]
+          },
+          "targeting": {
+            "$ref": "#/components/schemas/Targeting"
+          },
+          "promoted_object": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "For example {pixel_id, custom_event_type}, {page_id}, {application_id, object_store_url}, {product_catalog_id}."
+          },
+          "start_time": {
+            "type": "string",
+            "description": "ISO 8601 or Unix timestamp."
+          },
+          "end_time": {
+            "type": "string",
+            "description": "ISO 8601 or Unix timestamp."
+          },
+          "daily_spend_cap": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "lifetime_spend_cap": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "attribution_spec": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{event_type, window_days}"
+            }
+          },
+          "frequency_control_specs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{event, interval_days, max_frequency}"
+            }
+          },
+          "adset_schedule": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Dayparting entry."
+            }
+          },
+          "pacing_type": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "destination_type": {
+            "type": "string",
+            "enum": [
+              "WEBSITE",
+              "APP",
+              "MESSENGER",
+              "APPLINKS_AUTOMATIC",
+              "WHATSAPP",
+              "INSTAGRAM_DIRECT",
+              "FACEBOOK",
+              "SHOP_AUTOMATIC",
+              "ON_AD",
+              "ON_POST",
+              "ON_EVENT",
+              "ON_VIDEO",
+              "ON_PAGE",
+              "INSTAGRAM_PROFILE",
+              "FACEBOOK_PAGE"
+            ]
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          },
+          "execution_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "validate_only",
+                "include_recommendations",
+                "synchronous_ad_review"
+              ]
+            },
+            "description": "validate_only checks the request without creating anything."
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED"
+            ]
+          }
+        }
+      },
+      "AdSetUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "daily_budget": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "lifetime_budget": {
+            "type": "string",
+            "description": "Minor currency units. Requires end_time."
+          },
+          "bid_amount": {
+            "type": "integer",
+            "description": "Minor currency units."
+          },
+          "bid_strategy": {
+            "type": "string",
+            "enum": [
+              "LOWEST_COST_WITHOUT_CAP",
+              "LOWEST_COST_WITH_BID_CAP",
+              "COST_CAP",
+              "LOWEST_COST_WITH_MIN_ROAS"
+            ]
+          },
+          "billing_event": {
+            "type": "string",
+            "enum": [
+              "APP_INSTALLS",
+              "IMPRESSIONS",
+              "LINK_CLICKS",
+              "NONE",
+              "OFFER_CLAIMS",
+              "PAGE_LIKES",
+              "POST_ENGAGEMENT",
+              "THRUPLAY",
+              "PURCHASE",
+              "LISTING_INTERACTION"
+            ]
+          },
+          "optimization_goal": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "APP_INSTALLS",
+              "AD_RECALL_LIFT",
+              "ENGAGED_USERS",
+              "EVENT_RESPONSES",
+              "IMPRESSIONS",
+              "LEAD_GENERATION",
+              "QUALITY_LEAD",
+              "LINK_CLICKS",
+              "OFFSITE_CONVERSIONS",
+              "PAGE_LIKES",
+              "POST_ENGAGEMENT",
+              "QUALITY_CALL",
+              "REACH",
+              "LANDING_PAGE_VIEWS",
+              "VISIT_INSTAGRAM_PROFILE",
+              "ENGAGED_PAGE_VIEWS",
+              "VALUE",
+              "THRUPLAY",
+              "DERIVED_EVENTS",
+              "APP_INSTALLS_AND_OFFSITE_CONVERSIONS",
+              "CONVERSATIONS",
+              "IN_APP_VALUE",
+              "SUBSCRIBERS",
+              "REMINDERS_SET",
+              "PROFILE_VISIT",
+              "AUTOMATIC_OBJECTIVE"
+            ]
+          },
+          "targeting": {
+            "$ref": "#/components/schemas/Targeting"
+          },
+          "promoted_object": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "For example {pixel_id, custom_event_type}, {page_id}, {application_id, object_store_url}, {product_catalog_id}."
+          },
+          "start_time": {
+            "type": "string",
+            "description": "ISO 8601 or Unix timestamp."
+          },
+          "end_time": {
+            "type": "string",
+            "description": "ISO 8601 or Unix timestamp."
+          },
+          "daily_spend_cap": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "lifetime_spend_cap": {
+            "type": "string",
+            "description": "Minor currency units."
+          },
+          "attribution_spec": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{event_type, window_days}"
+            }
+          },
+          "frequency_control_specs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{event, interval_days, max_frequency}"
+            }
+          },
+          "adset_schedule": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Dayparting entry."
+            }
+          },
+          "pacing_type": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "destination_type": {
+            "type": "string",
+            "enum": [
+              "WEBSITE",
+              "APP",
+              "MESSENGER",
+              "APPLINKS_AUTOMATIC",
+              "WHATSAPP",
+              "INSTAGRAM_DIRECT",
+              "FACEBOOK",
+              "SHOP_AUTOMATIC",
+              "ON_AD",
+              "ON_POST",
+              "ON_EVENT",
+              "ON_VIDEO",
+              "ON_PAGE",
+              "INSTAGRAM_PROFILE",
+              "FACEBOOK_PAGE"
+            ]
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          },
+          "execution_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "validate_only",
+                "include_recommendations",
+                "synchronous_ad_review"
+              ]
+            },
+            "description": "validate_only checks the request without creating anything."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED",
+              "DELETED",
+              "ARCHIVED"
+            ]
+          }
+        }
+      },
+      "AdCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "creative"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "adset_id": {
+            "type": "string",
+            "description": "Required unless adset_spec is given."
+          },
+          "creative": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{creative_id} for an existing creative, or an inline creative spec."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED"
+            ]
+          },
+          "tracking_specs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "e.g. {action.type:[\"offsite_conversion\"], fb_pixel:[\"<pixel_id>\"]}"
+            }
+          },
+          "conversion_domain": {
+            "type": "string"
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          },
+          "audience_id": {
+            "type": "string"
+          },
+          "source_ad_id": {
+            "type": "string"
+          },
+          "execution_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "validate_only",
+                "include_recommendations",
+                "synchronous_ad_review"
+              ]
+            },
+            "description": "validate_only checks the request without creating anything."
+          }
+        }
+      },
+      "AdUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED",
+              "DELETED",
+              "ARCHIVED"
+            ]
+          },
+          "creative": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{creative_id}"
+          },
+          "tracking_specs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Tracking spec."
+            }
+          },
+          "conversion_domain": {
+            "type": "string"
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          },
+          "execution_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "validate_only",
+                "include_recommendations",
+                "synchronous_ad_review"
+              ]
+            },
+            "description": "validate_only checks the request without creating anything."
+          }
+        }
+      },
+      "AdCreativeCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "object_story_spec": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{page_id, instagram_user_id, link_data|photo_data|video_data|text_data|template_data}. link_data holds {link, message, name, description, image_hash, picture, call_to_action:{type, value:{link}}}."
+          },
+          "object_story_id": {
+            "type": "string",
+            "description": "Existing page post as {page_id}_{post_id}. Use instead of object_story_spec."
+          },
+          "asset_feed_spec": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Variations for dynamic creative."
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "object_url": {
+            "type": "string"
+          },
+          "image_hash": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "call_to_action_type": {
+            "type": "string",
+            "description": "For example LEARN_MORE, SIGN_UP, SHOP_NOW, CONTACT_US."
+          },
+          "url_tags": {
+            "type": "string",
+            "description": "Query string appended to clicked URLs."
+          },
+          "authorization_category": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "POLITICAL",
+              "POLITICAL_WITH_DIGITALLY_CREATED_MEDIA"
+            ]
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          }
+        }
+      },
+      "AdCreativeUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "IN_PROCESS",
+              "WITH_ISSUES",
+              "DELETED"
+            ]
+          },
+          "adlabels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{name} or {id}"
+            }
+          }
+        }
+      },
+      "AdImageCreate": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "string",
+            "description": "Base64-encoded image content."
+          },
+          "copy_from": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{source_account_id, hash} to copy an image from another account."
+          }
+        }
+      },
+      "AdVideoCreate": {
+        "type": "object",
+        "properties": {
+          "file_url": {
+            "type": "string",
+            "description": "Public URL Meta fetches the video from."
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "upload_phase": {
+            "type": "string",
+            "enum": [
+              "start",
+              "transfer",
+              "finish",
+              "cancel"
+            ]
+          },
+          "upload_session_id": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "start_offset": {
+            "type": "integer"
+          },
+          "end_offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "CustomAudienceCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "subtype"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subtype": {
+            "type": "string",
+            "description": "For example CUSTOM, WEBSITE, ENGAGEMENT, LOOKALIKE. FB_EVENT, IG_BUSINESS, EXPERIMENTAL and MULTI_DATA cannot be created through the API."
+          },
+          "description": {
+            "type": "string"
+          },
+          "customer_file_source": {
+            "type": "string",
+            "enum": [
+              "USER_PROVIDED_ONLY",
+              "PARTNER_PROVIDED_ONLY",
+              "BOTH_USER_AND_PARTNER_PROVIDED"
+            ]
+          },
+          "retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 180
+          },
+          "rule": {
+            "type": "string",
+            "description": "JSON rule for website or engagement audiences."
+          },
+          "pixel_id": {
+            "type": "string"
+          },
+          "prefill": {
+            "type": "boolean"
+          },
+          "lookalike_spec": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{type, country, ratio, starting_ratio}"
+          },
+          "origin_audience_id": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomAudienceUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "customer_file_source": {
+            "type": "string",
+            "enum": [
+              "USER_PROVIDED_ONLY",
+              "PARTNER_PROVIDED_ONLY",
+              "BOTH_USER_AND_PARTNER_PROVIDED"
+            ]
+          },
+          "rule": {
+            "type": "string"
+          },
+          "lookalike_spec": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Same shape as on create."
+          },
+          "opt_out_link": {
+            "type": "string"
+          },
+          "product_set_id": {
+            "type": "string"
+          },
+          "use_for_products": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CustomAudienceUsers": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "schema",
+              "data"
+            ],
+            "properties": {
+              "schema": {
+                "description": "EMAIL_SHA256, PHONE_SHA256, MOBILE_ADVERTISER_ID, or an array of keys such as [\"EMAIL\",\"LN\",\"FN\",\"ZIP\"].",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "description": "One array of values per user, aligned with schema."
+              },
+              "is_raw": {
+                "type": "boolean",
+                "description": "True when data is not yet hashed. Default false."
+              }
+            }
+          },
+          "session": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "{session_id, estimated_num_total, batch_seq, last_batch_flag} for uploads split across requests."
+          }
+        }
+      },
+      "CustomConversionCreate": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "custom_event_type": {
+            "type": "string",
+            "enum": [
+              "ADD_PAYMENT_INFO",
+              "ADD_TO_CART",
+              "ADD_TO_WISHLIST",
+              "COMPLETE_REGISTRATION",
+              "CONTENT_VIEW",
+              "INITIATED_CHECKOUT",
+              "LEAD",
+              "PURCHASE",
+              "SEARCH",
+              "CONTACT",
+              "CUSTOMIZE_PRODUCT",
+              "DONATE",
+              "FIND_LOCATION",
+              "SCHEDULE",
+              "START_TRIAL",
+              "SUBMIT_APPLICATION",
+              "SUBSCRIBE",
+              "LISTING_INTERACTION",
+              "FACEBOOK_SELECTED",
+              "OTHER"
+            ]
+          },
+          "action_source_type": {
+            "type": "string",
+            "enum": [
+              "app",
+              "chat",
+              "email",
+              "other",
+              "phone_call",
+              "physical_store",
+              "system_generated",
+              "website",
+              "business_messaging"
+            ]
+          },
+          "event_source_id": {
+            "type": "string",
+            "description": "Pixel or offline event set ID."
+          },
+          "rule": {
+            "type": "string",
+            "description": "JSON rule restricting which events count."
+          },
+          "advanced_rule": {
+            "type": "string"
+          },
+          "default_conversion_value": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "AdsPixelCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AssignedUserChange": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "Business or system user ID."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "MANAGE",
+                "ADVERTISE",
+                "ANALYZE",
+                "DRAFT",
+                "AA_ANALYZE"
+              ]
+            }
+          }
+        }
+      },
+      "ClaimAdAccount": {
+        "type": "object",
+        "required": [
+          "adaccount_id"
+        ],
+        "properties": {
+          "adaccount_id": {
+            "type": "string",
+            "description": "Ad account ID with the act_ prefix."
+          }
+        }
+      },
+      "CatalogCreate": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vertical": {
+            "type": "string",
+            "enum": [
+              "adoptable_pets",
+              "apps_and_software",
+              "articles_and_publications",
+              "commerce",
+              "destinations",
+              "flights",
+              "generic",
+              "home_listings",
+              "hotels",
+              "local_service_businesses",
+              "media_titles",
+              "offer_items",
+              "services",
+              "offline_commerce",
+              "transactable_items",
+              "vehicles"
+            ]
+          }
+        }
+      },
+      "PixelEvents": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "{event_name, event_time (Unix seconds), event_id, event_source_url, action_source, user_data:{em, ph, fbc, fbp, client_ip_address, client_user_agent}, custom_data:{value, currency}}"
+            }
+          },
+          "test_event_code": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "flockr-claude-bridge",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "pi-claude-bridge": "0.13.4"
+  }
+}

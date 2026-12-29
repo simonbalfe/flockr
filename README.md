@@ -1,0 +1,125 @@
+# flockr
+
+Durable Go + Postgres AI agent runtime with Swarm Boards, ElectricSQL + TanStack DB live sync, Firecracker sandboxes, and built-in OpenTelemetry tracing.
+
+Built for one person on a private network. **The web app and API have no sign-in**, so keep them on localhost or a private network such as Tailscale, never on the open internet.
+
+## Quick start
+
+Needs Go 1.26, [Bun](https://bun.sh) and Docker with Compose. The container image is for `linux/amd64`.
+
+```bash
+cp .env.example .env
+(cd web && bun install && bun run build)
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o clankr-linux-amd64 ./cmd/clankr
+mkdir -p bin pi-auth && cp clankr-linux-amd64 bin/clankr
+docker compose build flockr
+docker compose run --rm --no-deps --user 0 --entrypoint chown flockr -R flockr:flockr /app/data /home/flockr/.pi/agent
+docker compose up -d
+```
+
+Set `POSTGRES_PASSWORD` in `.env` first, then open http://127.0.0.1:8788.
+
+- **Models:** set `OPENROUTER_API_KEY`, or connect a plan in Integrations. See [Model providers](#model-providers).
+- **Sandboxes:** agents run commands in Docker when Flockr runs directly on a machine with Docker (`go run ./cmd/clankr` with `DATABASE_URL` and `ELECTRIC_URL` set). In the container they need an `sbx` Firecracker server: set `SBX_API_URL` and `SBX_API_KEY`, and pass `SBX_INSTALL_URL` as a build argument for its command-line tool. No `sbx` server is included here.
+- **Names:** the person using the app is called `simon` in posts and history. This is not configurable yet.
+
+## What it does
+
+- **Durable Go actors on Postgres + DBOS (`actors.*`):** Persistent and ephemeral (`spawn_per_key`) agents with isolated threads, zero idle goroutines, and automatic crash recovery.
+- **Swarm Boards (`actors.boards`):** Flat, numbered `@mention` channels (`#1`, `#2`, `#3`) where a `@coordinator` spawns workers and a verifier that wake transactionally via `actors.runs` and sleep at zero cost when idle.
+- **Live sync (`ElectricSQL` + `TanStack DB`):** Postgres logical replication (`wal_level=logical`) streams row changes through `/api/v1/shapes` directly into reactive browser collections (`useLiveQuery`) with zero polling. `/api/v1/events` SSE handles ephemeral token streaming.
+- **Work tracking (`work.*`):** Linear-style projects, issues, comments, and a unified `work.decisions` approval inbox.
+- **Zero-credential sandboxes (`pkg/sandbox`):** Per-agent `sbx` Firecracker microVMs (or local Docker) that auto-clone the selected repo and branch (`owner/repo@branch`).
+- **Shared docs, skills, and MCP gateway (`core.*`):** Markdown docs and skills in Postgres, plus repo browsing and branch listing (`git.*`).
+- **Built-in OpenTelemetry tracing:** Nested `gen_ai.*` spans in `actors.spans` with a waterfall inspector.
+
+## Skills over MCP
+
+One connection to `/mcp` serves the connectors and every Flockr skill, read live from Postgres. It follows the official MCP [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (`internal/api/mcp_skills.go`) on MCP `2026-07-28`, and still answers older clients.
+
+| Client | What it gets |
+|---|---|
+| Supports the extension | Each skill as its own native skill, plus `all-skills`, an index by group |
+| Reads resources | `skill://all-skills/SKILL.md`, then any `skill://` address in it |
+| Tools only | The `docs` tool, which also opens `skill://` addresses |
+
+- **Groups** come from each skill's `group_id`. A group bound to a project is hidden unless the address names that project.
+- **Address options:** `?project=SHOP` adds that project's groups, `?groups=general,acme` lists only those groups, `?exclude=spec,review` leaves out skills the client already has locally. Skills left out of the list can still be opened by address.
+- **Limit:** clients take 100 skills per server. Past that, skills marked `disable-model-invocation` leave the list first and stay in `all-skills`.
+- **Changes** reach connected clients within about 5 seconds.
+- **Sign-in:** a bearer token when `FLOCKR_MCP_TOKEN` is set.
+
+## Model providers
+
+| Agent provider | How inference runs | Sign-in |
+|---|---|---|
+| `openai-codex` | OpenAI Responses API on your ChatGPT plan | Integrations, Continue with ChatGPT |
+| `anthropic` | Pi with [pi-claude-bridge](https://github.com/elidickinson/pi-claude-bridge) on the official Claude Agent SDK and its bundled Claude Code | The `claude` login on the machine running Flockr |
+| `openrouter`, `gemini` | Their APIs | API key |
+| Others | Pi | `pi auth` |
+
+- Claude runs no tools of its own. Flockr executes every tool call.
+- The bridge and Claude Code versions are pinned in `internal/llm/claudebridge` and installed with `bun` on first use.
+- The Claude process gets a short list of environment variables, so `ANTHROPIC_API_KEY` cannot move billing to the API.
+- Claude does not run when Flockr runs as root, as Claude Code refuses it. The container runs as the `flockr` user (uid 10001).
+- Credentials are mode 600 files in `FLOCKR_STATE_DIR` (`/home/flockr/.pi/agent` in the container), or `~/.config/flockr` when it is not set. Override the ChatGPT file with `FLOCKR_CHATGPT_AUTH_PATH`. Claude Code keeps its own login.
+- **Your own accounts, on your own copy.** The Claude and ChatGPT plans are for the person who runs this copy of Flockr. Each person signs in through the provider's own flow and pays for their own use.
+- **Do not offer Flockr to others on your plan, or collect their Claude logins.** Anthropic does not let an app offer Claude sign-in, collect or store Claude credentials, or run requests on its users' plans. For a shared service, use API keys. See [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) and OpenAI's [sign-in guide](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+- Flockr is not made or endorsed by Anthropic or OpenAI.
+
+## Skills screen
+
+Skills lists every `skills/<folder>/<name>/SKILL.md` with its side files, version, last change and groups. It is a view over `core.docs`, not a second store.
+
+- Groups are rows in `core.skill_groups`, set by each skill's `group_id`. Text before `: ` in a group's name is its heading, so `Domain: Acme` shows as Acme under Domain.
+- Binding a group to a project (`POST /api/v1/projects/{id}/skill-groups`) marks its skills "Only for" that project.
+- Versions compares any two versions and restores an older one as a new version.
+- Files & Memory leaves skills out until you search. Editing a skill opens there.
+
+## Traces from other agents
+
+Any agent on any machine can send standard OpenTelemetry traces to `POST /v1/traces` (OTLP over HTTP, protobuf or JSON, gzip optional). They land in `actors.spans` beside Flockr's own steps and show in Traces, filterable by agent and machine.
+
+- Requests need `Authorization: Bearer <FLOCKR_TRACES_TOKEN>`. With no token set in secrets or the environment, the endpoint refuses everything.
+- `X-Flockr-Machine` names the machine. Without it, `host.name` is used. `FLOCKR_MACHINE` names this server.
+- `internal/traces/normalise.go` fills agent, model, tokens, tool, session and status from the official GenAI names or the agent's own names. Every original attribute is kept, and an agent it has never seen is stored under its `service.name`.
+- A span sent twice is stored once.
+- Codex sends over a thousand internal steps per turn. They are marked `internal`, hidden from the list, kept out of the R2 archive and deleted after a day. `flockr spans --trace <id>` shows them.
+- `TRACES_PORT` opens a second listener that serves only this endpoint, for a Cloudflare Tunnel.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `cmd/clankr` | Server entrypoint |
+| `internal/api` | Huma v1 HTTP API, durable agent loop, Swarm Boards, Electric shape proxy, SSE |
+| `internal/traces` | OTLP intake, field naming and trace queries |
+| `pkg/db` | Goose Postgres migrations (`migrations/`) and sqlc queries (`queries/`, `sqlcgen/`) |
+| `pkg/sandbox` | `sbx` Firecracker microVM and Docker sandbox providers |
+| `web` | React + Vite + TanStack DB + Tailwind v4 UI (`FlockrApp.tsx`, `boards-view.tsx`) |
+| `scripts/deploy.sh` | Deploy to the SSH host in `FLOCKR_DEPLOY_HOST` (`all`, `web`, `go`, `image`, `rollback`) |
+
+## Deploy
+
+```bash
+export FLOCKR_DEPLOY_HOST=my-server
+./scripts/deploy.sh web
+./scripts/deploy.sh go
+./scripts/deploy.sh
+./scripts/deploy.sh image
+./scripts/deploy.sh rollback
+```
+
+- `web`, `go` and `all` swap files under the running container. Use `image` when `Dockerfile` or `compose.yaml` changed.
+- `image` builds beside the running server, stops it, gives `flockr` its data and credential files, then starts the new container. `rollback` returns to the version before the last `image` deploy. Database migrations stay.
+- A deploy builds from the working folder, so commit or put aside unfinished work first.
+- A run in progress is cancelled by any deploy and is not resumed. Send the message again.
+- The files go to `/opt/flockr`, or `FLOCKR_DEPLOY_DIR`. Put `.env` there first.
+
+## Tests
+
+```bash
+go test -race ./internal/api
+cd web && bunx tsc --noEmit && bun run build
+```

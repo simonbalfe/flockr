@@ -1,0 +1,46 @@
+{
+  "name": "clankr-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "bunx oxlint src",
+    "check": "bunx oxlint src && bunx tsc --noEmit && bun run build",
+    "gen:api": "openapi-typescript ../openapi.json -o src/api/schema.gen.ts",
+    "build:desktop": "vite build && rm -rf ../desktop/dist && cp -r dist ../desktop/dist"
+  },
+  "dependencies": {
+    "@electric-sql/client": "^1.5.28",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/electric-db-collection": "^1.0.0-rc.1.10",
+    "@tanstack/react-db": "^1.0.0-rc.1.10",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "^1.172.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.96.0",
+    "marked": "^18.4.4",
+    "motion": "^15.0.3",
+    "openapi-fetch": "^0.17.0",
+    "radix-ui": "^1.10.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "shiki": "^4.8.2",
+    "streamdown": "^2.8.4",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
+    "use-stick-to-bottom": "^1.1.6"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}
