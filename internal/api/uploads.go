@@ -2,14 +2,19 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -24,6 +29,19 @@ type uploadResponse struct {
 	IsImage   bool   `json:"is_image"`
 	TextBody  string `json:"text_body,omitempty"`
 }
+
+const (
+	defaultMaxUploadBytes   int64 = 1 << 30
+	uploadMultipartOverhead int64 = 1 << 20
+	maxUploadTextBody       int64 = 40_000
+	partialUploadPrefix           = ".upload-"
+	abandonedUploadAge            = 24 * time.Hour
+)
+
+var (
+	errUploadTooLarge    = errors.New("upload too large")
+	errMissingUploadFile = errors.New("upload has no file")
+)
 
 var reSafeFilename = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
@@ -53,31 +71,83 @@ func isTextLikeUpload(mimeType, name string) bool {
 	return false
 }
 
-func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
-	const maxBytes = 25 << 20
-	r.Body = http.MaxBytesReader(w, r.Body, maxBytes+1024)
-	if err := r.ParseMultipartForm(maxBytes); err != nil {
-		http.Error(w, "file too large or invalid multipart form", http.StatusBadRequest)
+func (s *Server) uploadLimit() int64 {
+	if s.MaxUploadBytes > 0 {
+		return s.MaxUploadBytes
+	}
+	return defaultMaxUploadBytes
+}
+
+func writeUploadError(w http.ResponseWriter, err error, limit int64) {
+	var tooLarge *http.MaxBytesError
+	var diskErr *fs.PathError
+	switch {
+	case errors.As(err, &tooLarge), errors.Is(err, errUploadTooLarge):
+		http.Error(w, "file exceeds the "+formatUploadLimit(limit)+" upload limit", http.StatusRequestEntityTooLarge)
+	case errors.As(err, &diskErr):
+		log.Printf("upload: %v", err)
+		http.Error(w, "failed to save upload", http.StatusInternalServerError)
+	default:
+		log.Printf("upload: invalid request: %v", err)
+		http.Error(w, "invalid or incomplete upload request", http.StatusBadRequest)
+	}
+}
+
+func formatUploadLimit(limit int64) string {
+	switch {
+	case limit >= 1<<30:
+		return fmt.Sprintf("%d GB", limit>>30)
+	case limit >= 1<<20:
+		return fmt.Sprintf("%d MB", limit>>20)
+	}
+	return fmt.Sprintf("%d byte", limit)
+}
+
+func nextUploadPart(r *http.Request) (*multipart.Part, error) {
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return nil, err
+	}
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			return nil, errMissingUploadFile
+		}
+		if err != nil {
+			return nil, err
+		}
+		if part.FormName() == "file" && part.FileName() != "" {
+			return part, nil
+		}
+	}
+}
+
+func removeAbandonedUploads(dir string) {
+	partials, err := filepath.Glob(filepath.Join(dir, partialUploadPrefix+"*"))
+	if err != nil {
 		return
 	}
-	file, header, err := r.FormFile("file")
-	if err != nil {
+	for _, partial := range partials {
+		if st, err := os.Stat(partial); err == nil && time.Since(st.ModTime()) > abandonedUploadAge {
+			_ = os.Remove(partial)
+		}
+	}
+}
+
+func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	limit := s.uploadLimit()
+	r.Body = http.MaxBytesReader(w, r.Body, limit+uploadMultipartOverhead)
+	part, err := nextUploadPart(r)
+	if errors.Is(err, errMissingUploadFile) {
 		http.Error(w, "missing form field 'file'", http.StatusBadRequest)
 		return
 	}
-	defer file.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
 	if err != nil {
-		http.Error(w, "failed to read upload", http.StatusInternalServerError)
-		return
-	}
-	if int64(len(raw)) > maxBytes {
-		http.Error(w, "file exceeds 25 MB limit", http.StatusRequestEntityTooLarge)
+		writeUploadError(w, err, limit)
 		return
 	}
 
-	origName := filepath.Base(strings.TrimSpace(header.Filename))
+	origName := filepath.Base(strings.TrimSpace(part.FileName()))
 	if origName == "" || origName == "." {
 		origName = "upload.bin"
 	}
@@ -86,39 +156,78 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		safeName = safeName[len(safeName)-80:]
 	}
 
-	mimeType := strings.TrimSpace(header.Header.Get("Content-Type"))
-	if mimeType == "" || mimeType == "application/octet-stream" {
-		if extMime := mime.TypeByExtension(filepath.Ext(origName)); extMime != "" {
-			mimeType = extMime
-		} else {
-			mimeType = http.DetectContentType(raw)
-		}
-	}
-
 	dir := uploadBaseDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		http.Error(w, "failed to create upload directory", http.StatusInternalServerError)
 		return
 	}
+	removeAbandonedUploads(dir)
 
-	id := uuid.NewString()[:12] + "-" + safeName
-	fullPath := filepath.Join(dir, id)
-	if err := os.WriteFile(fullPath, raw, 0o644); err != nil {
-		http.Error(w, "failed to save upload", http.StatusInternalServerError)
+	partial, err := os.CreateTemp(dir, partialUploadPrefix+"*")
+	if err != nil {
+		writeUploadError(w, err, limit)
+		return
+	}
+	defer func() {
+		_ = partial.Close()
+		_ = os.Remove(partial.Name())
+	}()
+
+	size, err := io.Copy(partial, io.LimitReader(part, limit+1))
+	if err == nil && size > limit {
+		err = errUploadTooLarge
+	}
+	if err != nil {
+		writeUploadError(w, err, limit)
 		return
 	}
 
+	mimeType := strings.TrimSpace(part.Header.Get("Content-Type"))
+	if mimeType == "" || mimeType == "application/octet-stream" {
+		if extMime := mime.TypeByExtension(filepath.Ext(origName)); extMime != "" {
+			mimeType = extMime
+		} else {
+			sniff := make([]byte, 512)
+			n, err := partial.ReadAt(sniff, 0)
+			if err != nil && !errors.Is(err, io.EOF) {
+				writeUploadError(w, err, limit)
+				return
+			}
+			mimeType = http.DetectContentType(sniff[:n])
+		}
+	}
+
+	id := uuid.NewString()[:12] + "-" + safeName
+	fullPath := filepath.Join(dir, id)
 	resp := uploadResponse{
 		ID:        id,
 		Name:      origName,
 		MimeType:  mimeType,
-		SizeBytes: int64(len(raw)),
+		SizeBytes: size,
 		URL:       "/api/v1/uploads/" + id,
 		Path:      fullPath,
 		IsImage:   strings.HasPrefix(strings.ToLower(mimeType), "image/"),
 	}
-	if !resp.IsImage && isTextLikeUpload(mimeType, origName) && len(raw) <= 40_000 {
-		resp.TextBody = string(raw)
+	if !resp.IsImage && isTextLikeUpload(mimeType, origName) && size <= maxUploadTextBody {
+		body, err := os.ReadFile(partial.Name())
+		if err != nil {
+			writeUploadError(w, err, limit)
+			return
+		}
+		resp.TextBody = string(body)
+	}
+
+	err = partial.Chmod(0o644)
+	if err == nil {
+		err = partial.Close()
+	}
+	if err == nil {
+		err = os.Rename(partial.Name(), fullPath)
+	}
+	if err != nil {
+		log.Printf("upload: %v", err)
+		http.Error(w, "failed to save upload", http.StatusInternalServerError)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -127,21 +236,21 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetUpload(w http.ResponseWriter, r *http.Request) {
 	id := filepath.Base(strings.TrimSpace(r.PathValue("id")))
-	if id == "" || id == "." || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) {
+	if id == "" || id == "." || strings.Contains(id, "..") || strings.ContainsAny(id, `/\`) || strings.HasPrefix(id, partialUploadPrefix) {
 		http.Error(w, "invalid upload id", http.StatusBadRequest)
 		return
 	}
-	fullPath := filepath.Join(uploadBaseDir(), id)
-	data, err := os.ReadFile(fullPath)
+	file, err := os.Open(filepath.Join(uploadBaseDir(), id))
 	if err != nil {
 		http.Error(w, fmt.Sprintf("upload not found: %s", id), http.StatusNotFound)
 		return
 	}
-	ct := mime.TypeByExtension(filepath.Ext(id))
-	if ct == "" {
-		ct = http.DetectContentType(data)
+	defer file.Close()
+	st, err := file.Stat()
+	if err != nil || st.IsDir() {
+		http.Error(w, fmt.Sprintf("upload not found: %s", id), http.StatusNotFound)
+		return
 	}
-	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	_, _ = w.Write(data)
+	http.ServeContent(w, r, id, st.ModTime(), file)
 }

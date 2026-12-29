@@ -51,6 +51,7 @@ type Server struct {
 	BlobStore       objvfs.StreamStore
 	CacheStore      objvfs.CacheObjectStore
 	StaticDir       string
+	MaxUploadBytes  int64
 	ElectricURL     string
 	ElectricSecret  string
 	events          EventHub

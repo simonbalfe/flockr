@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -133,22 +133,27 @@ function imageMimeFromPath(filePath: string): string | null {
 	}
 }
 
+const maxInlineImageBytes = 25 << 20;
+
 function buildUserContent(raw: string): string | Array<Record<string, unknown>> {
 	const re = /!\[[^\]]*\]\(\/api\/v1\/uploads\/([^)\s]+)\)/g;
 	const images: Array<Record<string, unknown>> = [];
-	let match: RegExpExecArray | null;
-	while ((match = re.exec(raw)) !== null) {
-		const full = resolveUploadPath(match[1]);
-		if (!full) continue;
+	const remaining = raw.replace(re, (ref: string, id: string) => {
+		const full = resolveUploadPath(id);
+		if (!full) return ref;
 		const mimeType = imageMimeFromPath(full);
-		if (!mimeType) continue;
+		if (!mimeType) return ref;
 		try {
+			if (statSync(full).size > maxInlineImageBytes) return ref;
 			const data = readFileSync(full).toString("base64");
 			images.push({ type: "image", data, mimeType });
-		} catch {}
-	}
+			return "";
+		} catch {
+			return ref;
+		}
+	});
 	if (images.length === 0) return raw;
-	const text = raw.replace(re, "").replace(/\(Uploaded image path: `[^`]+`\)/g, "").trim();
+	const text = remaining.replace(/\(Uploaded image path: `[^`]+`\)/g, "").trim();
 	const parts: Array<Record<string, unknown>> = [];
 	if (text) parts.push({ type: "text", text });
 	else parts.push({ type: "text", text: "Please inspect the attached image(s)." });
