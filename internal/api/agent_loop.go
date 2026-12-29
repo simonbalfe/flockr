@@ -787,7 +787,13 @@ func (s *Server) pushRepoFromSandbox(ctx context.Context, sbxKey, rawRef, owner,
 		}
 	}
 
-	transportURL := s.hostTransportURL(target)
+	dest := target
+	if repo, ok := readOnlyTarget(target); ok {
+		if dest, err = s.reviewTarget(ctx, repo, target, localRepoDir, branch); err != nil {
+			return gitTarget{}, "", "", "", err
+		}
+	}
+	transportURL := s.hostTransportURL(dest)
 	_, _, _ = runHostGit(ctx, localRepoDir, "remote", "set-url", "origin", transportURL)
 	_, _, _ = runHostGit(ctx, localRepoDir, "fetch", "origin", branch)
 
@@ -810,7 +816,29 @@ func (s *Server) pushRepoFromSandbox(ctx context.Context, sbxKey, rawRef, owner,
 		_, _ = s.copyDirIntoSandbox(ctx, sbxKey, localRepoDir, target.Repo)
 	}
 	shaOut, _, _ := runHostGit(ctx, localRepoDir, "rev-parse", "--short", "HEAD")
-	return target, branch, strings.TrimSpace(shaOut), note, nil
+	return dest, branch, strings.TrimSpace(shaOut), note, nil
+}
+
+func (s *Server) reviewTarget(ctx context.Context, repo readOnlyRepo, source gitTarget, dir, branch string) (gitTarget, error) {
+	if repo.Review == "" || branch == source.DefaultBranch {
+		return gitTarget{}, errors.New(repo.refusal())
+	}
+	dest, _, err := s.resolveTargetFromToolArgs(ctx, repo.Review, "", "", "")
+	if err != nil {
+		return gitTarget{}, fmt.Errorf("private review repo %s: %w", repo.Review, err)
+	}
+	if _, public := readOnlyTarget(dest); public || !dest.Registered {
+		return gitTarget{}, errors.New(repo.refusal())
+	}
+	fetch := []string{"fetch", s.hostTransportURL(source), "+refs/heads/" + source.DefaultBranch + ":refs/flockr/base"}
+	if shallow, _, _ := runHostGit(ctx, dir, "rev-parse", "--is-shallow-repository"); strings.TrimSpace(shallow) == "true" {
+		fetch = append([]string{"fetch", "--unshallow"}, fetch[1:]...)
+	}
+	if out, stderr, err := runHostGit(ctx, dir, fetch...); err != nil {
+		return gitTarget{}, fmt.Errorf("read %s before saving the branch: %w (%s)", repo.fullName(), err, strings.TrimSpace(stderr+out))
+	}
+	_, _, _ = runHostGit(ctx, dir, "push", s.hostTransportURL(dest), "refs/flockr/base:refs/heads/"+source.DefaultBranch)
+	return dest, nil
 }
 
 func (s *Server) ensureAgentSandboxReady(ctx context.Context, agent sqlcgen.ActorsAgent) (string, error) {
@@ -2523,11 +2551,14 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		if token == "" {
 			return "", fmt.Errorf("GitHub auth token for %s/%s is not configured on host (org secret %q / GH_TOKEN)", target.Owner, target.Repo, target.SecretName)
 		}
-		if _, pushedBranch, _, _, perr := s.pushRepoFromSandbox(ctx, sandboxKeyForAgent(agent), fmt.Sprintf("github:%s/%s", target.Owner, target.Repo), target.Owner, target.Repo, branch, title, true); perr != nil {
+		dest, pushedBranch, _, _, perr := s.pushRepoFromSandbox(ctx, sandboxKeyForAgent(agent), fmt.Sprintf("github:%s/%s", target.Owner, target.Repo), target.Owner, target.Repo, branch, title, true)
+		if perr != nil {
 			return "", perr
-		} else {
-			branch = pushedBranch
 		}
+		if repo, ok := readOnlyTarget(target); ok {
+			return fmt.Sprintf("no pull request opened: %s is public and read-only for agents. Branch %s is saved privately in %s:%s/%s for review", repo.fullName(), pushedBranch, dest.Provider, dest.Owner, dest.Repo), nil
+		}
+		branch = pushedBranch
 
 		isDraft := false
 		if v, ok := args["draft"].(bool); ok {

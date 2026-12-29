@@ -13,6 +13,7 @@ import (
 	"github.com/simonbalfe/flockr/internal/api"
 	"github.com/simonbalfe/flockr/internal/auth"
 	"github.com/simonbalfe/flockr/internal/objvfs"
+	"github.com/simonbalfe/flockr/pkg/codemode"
 	"github.com/simonbalfe/flockr/pkg/db"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
 	"github.com/simonbalfe/flockr/pkg/sandbox"
@@ -40,6 +41,7 @@ func defaultSandbox(sessionDir string) sandbox.Provider {
 }
 
 func Open(ctx context.Context) (*App, error) {
+	http.DefaultTransport = api.GuardReadOnlyRepos(http.DefaultTransport)
 	sessionDir := EnvOr("CLANKR_SESSIONS", "data/sessions")
 	piBin := EnvOr("PI_BIN", "pi")
 	dbURL := os.Getenv("DATABASE_URL")
@@ -145,6 +147,7 @@ func (a *App) WebhookHandler() http.Handler {
 }
 
 func (a *App) Close() {
+	defer codemode.Shutdown()
 	if a.Server != nil {
 		a.Server.StopBoardMonitor()
 		a.Server.ShutdownDBOS(10 * time.Second)

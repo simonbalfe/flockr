@@ -77,6 +77,12 @@ Skills lists every `skills/<folder>/<name>/SKILL.md` with its side files, versio
 - Versions compares any two versions and restores an older one as a new version.
 - Files & Memory leaves skills out until you search. Editing a skill opens there.
 
+## Repositories agents cannot write to
+
+`readOnlyRepos` in `internal/api/readonly_repos.go` names GitHub repositories agents may read but never change. Every outgoing request passes one check, which refuses pushes, new branches, pull requests, forks and API writes to them, whichever tool sent it. `sandbox_push` saves the branch in the private review repository named beside it instead. Nothing is listed by default.
+
+The check covers requests Flockr sends. A credential that can write to the repository still works elsewhere, so give Flockr a token without that access where you can.
+
 ## Traces from other agents
 
 Any agent on any machine can send standard OpenTelemetry traces to `POST /v1/traces` (OTLP over HTTP, protobuf or JSON, gzip optional). They land in `actors.spans` beside Flockr's own steps and show in Traces, filterable by agent and machine.

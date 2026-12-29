@@ -455,6 +455,12 @@ func (s *Server) handleGitProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writes := r.URL.Query().Get("service") == "git-receive-pack" || strings.HasSuffix(strings.TrimRight(suffix, "/"), "git-receive-pack")
+	if repo, ok := readOnlyTarget(target); ok && writes {
+		http.Error(w, repo.refusal(), http.StatusForbidden)
+		return
+	}
+
 	var upstreamBase string
 	var authHeader string
 
@@ -470,7 +476,7 @@ func (s *Server) handleGitProxy(w http.ResponseWriter, r *http.Request) {
 		}
 		ac := s.newArtifactsClient(acctID, target.SecretName)
 		scope := "read"
-		if r.URL.Query().Get("service") == "git-receive-pack" || strings.HasSuffix(suffix, "git-receive-pack") {
+		if writes {
 			scope = "write"
 		}
 		tok, terr := ac.IssueToken(r.Context(), target.Owner, target.Repo, scope, 900)

@@ -349,6 +349,24 @@ const dispatcher :Workerd.Worker = (
 	return fmt.Errorf("workerd failed to become ready: %s", strings.TrimSpace(stderr.String()))
 }
 
+func Shutdown() { defaultSidecar.stop() }
+
+func (w *workerdSidecar) stop() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.cmd != nil && w.cmd.Process != nil {
+		_ = w.cmd.Process.Kill()
+		_ = w.cmd.Wait()
+	}
+	if w.callbackSrv != nil {
+		_ = w.callbackSrv.Close()
+	}
+	if w.tempDir != "" {
+		_ = os.RemoveAll(w.tempDir)
+	}
+	w.cmd, w.callbackSrv, w.workerdAddr, w.tempDir = nil, nil, "", ""
+}
+
 func (w *workerdSidecar) handleToolCallback(rw http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.Header.Get("X-Call-Token"))
 	w.activeMu.Lock()
