@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/v1";
 import type { AgentRow } from "../db/collections";
 import { decodeSpanAttrs, type ScreenId } from "../lib/flockr-helpers";
-import { isSkillPath } from "../lib/skills";
+import { buildSkills, isSkillPath } from "../lib/skills";
 import { useFlockrData } from "../lib/use-flockr-data";
 import { useFlockrEvents } from "../lib/use-flockr-events";
 import { NewAgentModal } from "../features/agents/NewAgentModal";
@@ -12,7 +12,7 @@ import { LoadingState } from "./app-kit";
 import { CommandPalette } from "./CommandPalette";
 import { Dialog } from "./Dialog";
 import type { Launch } from "../features/issues/AssignWork";
-import { Sidebar, navigation } from "./Sidebar";
+import { Sidebar, navigation, isScreenAvailable } from "./Sidebar";
 
 const WorkView = lazy(() =>
   import("../features/issues/WorkView").then((m) => ({ default: m.WorkView }))
@@ -28,6 +28,9 @@ const FilesView = lazy(() =>
 );
 const SkillsView = lazy(() =>
   import("../features/skills/SkillsView").then((m) => ({ default: m.SkillsView }))
+);
+const AgentConfigView = lazy(() =>
+  import("../features/agent-config/AgentConfigView").then((m) => ({ default: m.AgentConfigView }))
 );
 const ReposView = lazy(() =>
   import("../features/repos/ReposView").then((m) => ({ default: m.ReposView }))
@@ -52,12 +55,13 @@ const BoardsView = lazy(() =>
   import("./boards-view").then((m) => ({ default: m.BoardsView }))
 );
 
-const VALID_SCREENS = new Set<ScreenId>(navigation.filter(item => demoMode || item.id !== "work").map(item => item.id));
+const VALID_SCREENS = new Set<ScreenId>(navigation.filter(item => isScreenAvailable(item.id)).map(item => item.id));
 const home = demoMode ? "work" : "inbox";
 
 type Source = keyof ReturnType<typeof useFlockrData>["states"];
 const sources: Record<ScreenId, Source[]> = {
   work: [],
+  config: ["docs"],
   files: ["docs", "groups"],
   skills: ["docs", "groups"],
   inbox: ["decisions"],
@@ -92,7 +96,7 @@ function ScreenData({ screen, states, children }: {
   );
 }
 
-const repoList = { ref: "", branch: "", path: "" };
+const repoList = { ref: "", branch: "", path: "", view: "", commit: "" };
 
 function readUrlState() {
   if (typeof window === "undefined") return { screen: home as ScreenId, repo: repoList, agent: "", board: "", thread: "", doc: "" };
@@ -104,6 +108,8 @@ function readUrlState() {
       ref: params.get("repo") ?? "",
       branch: params.get("branch") ?? "",
       path: params.get("path") ?? "",
+      view: params.get("view") ?? "",
+      commit: params.get("commit") ?? "",
     } : repoList,
     thread: params.get("thread") ?? "",
     agent: params.get("agent") ?? "",
@@ -158,7 +164,7 @@ export function FlockrApp() {
     else params.delete("board");
     if (selectedDocPath && (screen === "files" || screen === "skills")) params.set("doc", selectedDocPath);
     else params.delete("doc");
-    for (const [key, value] of Object.entries({ repo: repo.ref, branch: repo.branch, path: repo.path })) {
+    for (const [key, value] of Object.entries({ repo: repo.ref, branch: repo.branch, path: repo.path, view: repo.view, commit: repo.commit })) {
       if (screen === "repos" && repo.ref && value) params.set(key, value);
       else params.delete(key);
     }
@@ -344,6 +350,16 @@ export function FlockrApp() {
               onMessageSent={events.markMessageSent}
               onClearFinishedStream={events.clearFinishedStream}
               onFlash={flash}
+            />
+          )}
+          {screen === "config" && (
+            <AgentConfigView
+              skillCount={buildSkills(data.docs).length}
+              onOpenSkills={() => selectScreen("skills")}
+              onOpenRepo={(target) => {
+                setRepo({ ...target, commit: "" });
+                setScreen("repos");
+              }}
             />
           )}
           {screen === "repos" && (

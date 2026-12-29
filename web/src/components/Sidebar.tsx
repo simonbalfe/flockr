@@ -1,6 +1,6 @@
 import { demoMode } from "../features/issues/useWorkDemo";
 import { useState } from "react";
-import { Activity, BookOpen, Bot, BriefcaseBusiness, GitBranch, Inbox, Layers, ListTodo, Menu, MessageSquare, Plug, Plus, Search, Trash2 } from "lucide-react";
+import { Activity, BookOpen, Bot, BriefcaseBusiness, GitBranch, Inbox, Layers, ListTodo, Menu, MessageSquare, Plug, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { AgentRow, BoardSummary, ScreenId } from "../lib/flockr-helpers";
 import { Dialog } from "./Dialog";
 
@@ -10,12 +10,15 @@ export const navigation = [
   { id: "issues", label: "Issues", icon: ListTodo },
   { id: "boards", label: "Boards", icon: MessageSquare },
   { id: "agents", label: "Agents", icon: Bot },
+  { id: "config", label: "Agent config", icon: SlidersHorizontal },
   { id: "skills", label: "Skills", icon: BookOpen },
   { id: "files", label: "Files & Memory", icon: Layers },
   { id: "repos", label: "Repositories", icon: GitBranch },
   { id: "integrations", label: "Integrations", icon: Plug },
   { id: "traces", label: "Traces", icon: Activity },
 ] as const;
+
+export const isScreenAvailable = (id: string) => id !== (demoMode ? "config" : "work");
 
 export interface SidebarProps {
   screen: ScreenId;
@@ -83,7 +86,7 @@ function Navigation({ screen, onSelectScreen, onOpenCommandPalette, decisionsCou
         {(expanded || visibleAgents.length < agents.length) && <button type="button" className="min-h-9 px-2.5 text-xs text-zinc-600 hover:underline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Show fewer" : `All ${agents.length} agents`}</button>}
       </div>
       <div className="mt-auto border-t border-zinc-200 pt-2">
-        {navigation.slice(5).map(item)}
+        {navigation.slice(5).filter(entry => isScreenAvailable(entry.id)).map(item)}
       </div>
     </nav>
   );

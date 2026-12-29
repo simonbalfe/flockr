@@ -77,6 +77,15 @@ Skills lists every `skills/<folder>/<name>/SKILL.md` with its side files, versio
 - Versions compares any two versions and restores an older one as a new version.
 - Files & Memory leaves skills out until you search. Editing a skill opens there.
 
+## Agent config and repository history
+
+Set `FLOCKR_CONFIG_REPOS` to the registered repositories that hold your agent setup, main one first, such as `me/dotfiles,me/servers`. It can live in `.env` or Flockr's secrets.
+
+- **Agent config** links to their rules, subagents, hooks, scripts, settings, Herdr and server files, found by folder and file names (`internal/api/agent_config.go`), and to Skills.
+- They are marked and listed first under Repositories, read straight from the remote rather than an agent sandbox, and keep their full history. Other repositories keep the last 1000 commits.
+- Every repository has History: recent commits, each commit's diff, and one file's history.
+- There is no sign-in, so these pages rely on the private network like the rest of Flockr. File, history and agent config endpoints also refuse browser requests from other sites.
+
 ## Repositories agents cannot write to
 
 `readOnlyRepos` in `internal/api/readonly_repos.go` names GitHub repositories agents may read but never change. Every outgoing request passes one check, which refuses pushes, new branches, pull requests, forks and API writes to them, whichever tool sent it. `sandbox_push` saves the branch in the private review repository named beside it instead. Nothing is listed by default.

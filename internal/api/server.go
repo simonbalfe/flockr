@@ -448,6 +448,10 @@ func cors(next http.Handler) http.Handler {
 			guardProviderAuth(rw, r, next)
 			return
 		}
+		if isRepoContentPath(r.URL.Path) {
+			guardRepoContent(rw, r, next)
+			return
+		}
 		rw.Header().Set("Access-Control-Allow-Origin", "*")
 		rw.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		rw.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Webhook-Secret")
@@ -457,6 +461,32 @@ func cors(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(rw, r)
 	})
+}
+
+func isRepoContentPath(path string) bool {
+	if path == "/api/v1/agent-config" || strings.HasPrefix(path, "/api/v1/agent-config/") {
+		return true
+	}
+	rest, ok := strings.CutPrefix(path, "/api/v1/repos/")
+	parts := strings.Split(rest, "/")
+	return ok && len(parts) >= 3 && (parts[2] == "tree" || parts[2] == "file" || parts[2] == "commits")
+}
+
+func guardRepoContent(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		if !allowedProviderAuthOrigin(origin, r.Host) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+	}
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	next.ServeHTTP(w, r)
 }
 
 var extraRoutes []func(*Server, *http.ServeMux)

@@ -772,7 +772,7 @@ func (s *Server) readRepoTree(ctx context.Context, owner, repo, ref, subPath str
 		gitRef = "HEAD"
 	}
 
-	if s.Sandbox != nil {
+	if s.Sandbox != nil && !s.isConfigRepo(target) {
 		sbxKey := sandboxKeyForAgent(sqlcgen.ActorsAgent{
 			ID:      target.Owner + "-" + target.Repo,
 			RepoRef: fmt.Sprintf("%s:%s/%s", target.Provider, target.Owner, target.Repo),
@@ -828,7 +828,7 @@ func (s *Server) readRepoFile(ctx context.Context, owner, repo, ref, rawPath str
 		gitRef = "HEAD"
 	}
 
-	if s.Sandbox != nil {
+	if s.Sandbox != nil && !s.isConfigRepo(target) {
 		sbxKey := sandboxKeyForAgent(sqlcgen.ActorsAgent{
 			ID:      target.Owner + "-" + target.Repo,
 			RepoRef: fmt.Sprintf("%s:%s/%s", target.Provider, target.Owner, target.Repo),
