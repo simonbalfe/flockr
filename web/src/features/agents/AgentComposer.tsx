@@ -20,6 +20,8 @@ import {
   PromptInputTools,
 } from "../../components/ai-elements/prompt-input";
 
+const MAX_UPLOAD_BYTES = 1 << 30;
+
 export interface UploadedAttachment {
   id: string;
   name: string;
@@ -145,10 +147,17 @@ export function AgentComposer({
     if (files.length === 0) return;
     setUploadError("");
     setUploadingCount((c) => c + files.length);
+    const reportUploadError = (message: string) =>
+      setUploadError((prev) => (prev ? `${prev}\n${message}` : message));
     for (const file of files) {
+      const name = file.name || "pasted-image.png";
       try {
+        if (file.size > MAX_UPLOAD_BYTES) {
+          reportUploadError(`${name} is over the 1 GB upload limit and was not uploaded.`);
+          continue;
+        }
         const fd = new FormData();
-        fd.append("file", file, file.name || "pasted-image.png");
+        fd.append("file", file, name);
         const resp = await appFetch("/api/v1/uploads", { method: "POST", body: fd });
         if (!resp.ok) {
           throw new Error((await resp.text()) || `Upload failed (${resp.status})`);
@@ -156,7 +165,7 @@ export function AgentComposer({
         const uploaded = (await resp.json()) as UploadedAttachment;
         setAttachments((prev) => [...prev, uploaded]);
       } catch (err) {
-        setUploadError(err instanceof Error ? err.message : "Upload failed");
+        reportUploadError(`${name}: ${err instanceof Error ? err.message.trim() : "Upload failed"}`);
       } finally {
         setUploadingCount((c) => Math.max(0, c - 1));
       }
@@ -381,7 +390,7 @@ export function AgentComposer({
           <p role="alert" className="text-xs text-red-700">Could not stop this run. Try again.</p>
         )}
         {uploadError && (
-          <div className="mb-1.5 text-xs text-red-600">{uploadError}</div>
+          <div role="alert" className="mb-1.5 whitespace-pre-line text-xs text-red-600">{uploadError}</div>
         )}
 
         <input
