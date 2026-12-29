@@ -52,6 +52,7 @@ type mcpSkill struct {
 	name        string
 	description string
 	userOnly    bool
+	hidden      bool
 	native      bool
 }
 
@@ -175,6 +176,9 @@ func newMCPSkill(dir string, doc sqlcgen.CoreDoc, docs []sqlcgen.CoreDoc) mcpSki
 	}
 	sk.Frontmatter = fm
 	sk.userOnly, _ = fm["disable-model-invocation"].(bool)
+	if invocable, ok := fm["user-invocable"].(bool); ok {
+		sk.hidden = !invocable
+	}
 	declared, _ := fm["name"].(string)
 	desc, _ := fm["description"].(string)
 	if desc = strings.Join(strings.Fields(desc), " "); desc != "" {
@@ -340,7 +344,7 @@ func mcpFileMIMEType(uri string) string {
 
 func isMCPSkillMethod(method string) bool {
 	switch method {
-	case "skills/list", "skills/get", "resources/list", "resources/read", "resources/templates/list":
+	case "skills/list", "skills/get", "resources/list", "resources/read", "resources/templates/list", "prompts/list", "prompts/get":
 		return true
 	default:
 		return false
@@ -349,7 +353,8 @@ func isMCPSkillMethod(method string) bool {
 
 func (s *Server) mcpSkillMethod(r *http.Request, method string, params json.RawMessage) (map[string]any, error) {
 	var in struct {
-		URI string `json:"uri"`
+		URI    string `json:"uri"`
+		Cursor string `json:"cursor"`
 	}
 	if len(params) > 0 {
 		if err := json.Unmarshal(params, &in); err != nil {
@@ -365,6 +370,13 @@ func (s *Server) mcpSkillMethod(r *http.Request, method string, params json.RawM
 		return nil, err
 	}
 	switch method {
+	case "prompts/list":
+		if in.Cursor != "" {
+			return nil, mcpInvalidParams("unknown cursor")
+		}
+		return map[string]any{"prompts": cat.prompts(filter)}, nil
+	case "prompts/get":
+		return cat.prompt(filter, params)
 	case "skills/list":
 		return map[string]any{"skills": cat.listed(filter)}, nil
 	case "skills/get":
@@ -387,6 +399,7 @@ func (s *Server) mcpSkillMethod(r *http.Request, method string, params json.RawM
 func (s *Server) serveMCPSubscription(w http.ResponseWriter, r *http.Request, id, params json.RawMessage) {
 	var in struct {
 		Notifications struct {
+			PromptsListChanged   bool     `json:"promptsListChanged"`
 			ResourcesListChanged bool     `json:"resourcesListChanged"`
 			Resources            []string `json:"resourceSubscriptions"`
 		} `json:"notifications"`
@@ -431,6 +444,9 @@ func (s *Server) serveMCPSubscription(w http.ResponseWriter, r *http.Request, id
 	}
 
 	accepted := map[string]any{}
+	if in.Notifications.PromptsListChanged {
+		accepted["promptsListChanged"] = true
+	}
 	if in.Notifications.ResourcesListChanged {
 		accepted["resourcesListChanged"] = true
 	}
@@ -459,6 +475,9 @@ func (s *Server) serveMCPSubscription(w http.ResponseWriter, r *http.Request, id
 				if last[uri] != next[uri] && !send("notifications/resources/updated", map[string]any{"uri": uri}) {
 					return
 				}
+			}
+			if in.Notifications.PromptsListChanged && !send("notifications/prompts/list_changed", map[string]any{}) {
+				return
 			}
 			if in.Notifications.ResourcesListChanged && !send("notifications/resources/list_changed", map[string]any{}) {
 				return

@@ -166,7 +166,7 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 	if modern {
 		switch req.Method {
 		case "server/discover":
-			reply(mcpDiscoverResult())
+			reply(mcpDiscoverResult(s.mcpInstructionsFor(r.Context(), r.URL.Query())))
 			return
 		case "subscriptions/listen":
 			s.serveMCPSubscription(w, r, req.ID, req.Params)
@@ -182,9 +182,9 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 	case "initialize":
 		reply(map[string]any{
 			"protocolVersion": mcpLegacyVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
+			"capabilities":    map[string]any{"tools": map[string]any{}, "prompts": map[string]any{}, "resources": map[string]any{}},
 			"serverInfo":      mcpServerInfo(),
-			"instructions":    mcpInstructions,
+			"instructions":    s.mcpInstructionsFor(r.Context(), r.URL.Query()),
 		})
 	case "ping":
 		reply(map[string]any{})

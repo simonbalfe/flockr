@@ -105,7 +105,7 @@ func finishMCPResult(result map[string]any, method string) map[string]any {
 	result["resultType"] = "complete"
 	result["_meta"] = map[string]any{"io.modelcontextprotocol/serverInfo": mcpServerInfo()}
 	switch {
-	case method == "server/discover", method == "tools/list", isMCPSkillMethod(method):
+	case method == "server/discover", method == "tools/list", isMCPSkillMethod(method) && method != "prompts/get":
 		result["ttlMs"] = mcpSkillsTTLMs
 		result["cacheScope"] = "private"
 	}
@@ -116,14 +116,15 @@ func mcpServerInfo() map[string]any {
 	return map[string]any{"name": mcpServerName, "version": mcpServerVersion}
 }
 
-func mcpDiscoverResult() map[string]any {
+func mcpDiscoverResult(instructions string) map[string]any {
 	return map[string]any{
 		"supportedVersions": []string{mcpModernVersion},
 		"capabilities": map[string]any{
 			"tools":      map[string]any{},
+			"prompts":    map[string]any{"listChanged": true},
 			"resources":  map[string]any{"listChanged": true, "subscribe": true},
 			"extensions": map[string]any{mcpSkillsExtension: map[string]any{}},
 		},
-		"instructions": mcpInstructions,
+		"instructions": instructions,
 	}
 }

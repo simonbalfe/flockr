@@ -122,7 +122,7 @@ func TestMCPModernRequestChecks(t *testing.T) {
 	defer srv.Close()
 	status, out := modernMCP(t, srv.URL, "", "server/discover", nil)
 	caps := out["result"].(map[string]any)["capabilities"].(map[string]any)
-	if status != http.StatusOK || caps["extensions"].(map[string]any)[mcpSkillsExtension] == nil {
+	if status != http.StatusOK || caps["extensions"].(map[string]any)[mcpSkillsExtension] == nil || caps["prompts"] == nil {
 		t.Fatalf("%d %v", status, out)
 	}
 	send := func(edit func(*http.Request)) (int, float64) {
@@ -145,7 +145,7 @@ func TestMCPModernRequestChecks(t *testing.T) {
 	if status, _ := send(func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }); status != http.StatusForbidden {
 		t.Fatal(status)
 	}
-	if status, out := modernMCP(t, srv.URL, "", "prompts/list", nil); status != http.StatusNotFound {
+	if status, out := modernMCP(t, srv.URL, "", "completion/complete", nil); status != http.StatusNotFound {
 		t.Fatal(status, out)
 	}
 }
@@ -200,7 +200,7 @@ func TestMCPSkillsLiveFromStore(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 
-	listen := modernMCPRequest(t, srv.URL+"/mcp", "subscriptions/listen", map[string]any{"notifications": map[string]any{"resourcesListChanged": true}})
+	listen := modernMCPRequest(t, srv.URL+"/mcp", "subscriptions/listen", map[string]any{"notifications": map[string]any{"promptsListChanged": true, "resourcesListChanged": true}})
 	listenCtx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
 	stream, err := http.DefaultClient.Do(listen.WithContext(listenCtx))
@@ -223,7 +223,12 @@ func TestMCPSkillsLiveFromStore(t *testing.T) {
 	next("notifications/subscriptions/acknowledged")
 
 	save("skills/"+tag+"/open/SKILL.md", "global", "---\nname: open\ndescription: Open one\n---\nsecond")
+	next("notifications/prompts/list_changed")
 	next("notifications/resources/list_changed")
+	_, prompted := modernMCP(t, srv.URL, "", "prompts/get", map[string]any{"name": "open", "arguments": map[string]any{"input": "do it now"}})
+	if raw, _ := json.Marshal(prompted); !strings.Contains(string(raw), "second") || !strings.Contains(string(raw), "The user typed: do it now") || !strings.Contains(string(raw), "skill://"+tag+"/open/ ") {
+		t.Fatal(string(raw))
+	}
 	_, read := modernMCP(t, srv.URL, "", "resources/read", open)
 	text := read["result"].(map[string]any)["contents"].([]any)[0].(map[string]any)["text"].(string)
 	_, got := modernMCP(t, srv.URL, "", "skills/get", open)
@@ -231,5 +236,54 @@ func TestMCPSkillsLiveFromStore(t *testing.T) {
 	sum := sha256.Sum256([]byte(text))
 	if !strings.Contains(text, "second") || file["digest"] != "sha256:"+hex.EncodeToString(sum[:]) || int(file["size"].(float64)) != len(text) {
 		t.Fatalf("%q %v", text, file)
+	}
+}
+
+func TestMCPPromptsAndInstructions(t *testing.T) {
+	docs := []sqlcgen.CoreDoc{
+		skillDoc("general-engineering", "skills/engineering/refactoring/SKILL.md", "name: refactoring\ndescription: Improve code", "# Refactoring"),
+		skillDoc("general-engineering", "skills/engineering/how/SKILL.md", "name: how\ndescription: Explain code\ndisable-model-invocation: true", "x"),
+		skillDoc("general-engineering", "skills/engineering/background/SKILL.md", "name: background\ndescription: Model only\nuser-invocable: false", "x"),
+		skillDoc("general-writing", "skills/writing/prose/SKILL.md", "name: prose\ndescription: Write well", "x"),
+	}
+	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-engineering", Name: "Engineering"}, {ID: "general-writing", Name: "Writing"}})
+	filter := mcpSkillFilter{groups: []string{"engineering"}}
+	var names []string
+	for _, p := range cat.prompts(filter) {
+		names = append(names, p["name"].(string))
+	}
+	if got := strings.Join(names, ","); got != "how,refactoring" {
+		t.Fatal(got)
+	}
+	for _, name := range []string{"background", "prose", "missing"} {
+		if _, err := cat.prompt(filter, json.RawMessage(`{"name":"`+name+`"}`)); err == nil || asMCPError(err).Code != mcpCodeInvalidParams {
+			t.Fatal(name, err)
+		}
+	}
+	got, err := cat.prompt(filter, json.RawMessage(`{"name":"refactoring"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(got)
+	if !strings.Contains(string(raw), "# Refactoring") || strings.Contains(string(raw), "description: Improve") || strings.Contains(string(raw), "The user typed") {
+		t.Fatal(string(raw))
+	}
+	text := cat.instructions(filter)
+	if !strings.Contains(text, "skill://engineering/<name>/SKILL.md") || !strings.Contains(text, "\nrefactoring: Improve code") || !strings.Contains(text, "\nbackground: Model only") || strings.Contains(text, "\nhow:") || strings.Contains(text, "prose") {
+		t.Fatal(text)
+	}
+
+	for _, count := range []int{30, 1000} {
+		var many []sqlcgen.CoreDoc
+		for i := range count {
+			many = append(many, skillDoc("big", fmt.Sprintf("skills/big/s%03d/SKILL.md", i), fmt.Sprintf("name: s%03d\ndescription: %s", i, strings.Repeat("é long ", 40)), "x"))
+		}
+		text := buildMCPSkillCatalog(many, []sqlcgen.CoreSkillGroup{{ID: "big", Name: "Big"}}).instructions(mcpSkillFilter{groups: []string{"big"}})
+		if len(text) > mcpMaxInstructionsBytes || !strings.Contains(text, "\ns000") {
+			t.Fatal(len(text), text)
+		}
+		if complete := strings.Contains(text, fmt.Sprintf("\ns%03d", count-1)); complete != (count == 30) || strings.Contains(text, "More in ") == complete {
+			t.Fatal(count, text)
+		}
 	}
 }
