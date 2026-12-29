@@ -7,6 +7,7 @@ export const defaultModel = "openai-codex/gpt-6.3-astra";
 
 export type ScreenId =
   | "work"
+  | "config"
   | "inbox"
   | "issues"
   | "agents"

@@ -2048,6 +2048,9 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		return out, nil
 	})
 
+	s.registerRepoHistory(api)
+	s.registerAgentConfig(api)
+
 	return api
 }
 

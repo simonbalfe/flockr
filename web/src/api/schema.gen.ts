@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/agent-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 agent config */
+        get: operations["get-api-v1-agent-config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-config/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 agent config repos */
+        get: operations["get-api-v1-agent-config-repos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents": {
         parameters: {
             query?: never;
@@ -543,6 +577,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repos/{owner}/{repo}/commits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 repos by owner by repo commits */
+        get: operations["get-api-v1-repos-by-owner-by-repo-commits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repos/{owner}/{repo}/commits/{sha}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 repos by owner by repo commits by sha */
+        get: operations["get-api-v1-repos-by-owner-by-repo-commits-by-sha"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repos/{owner}/{repo}/file": {
         parameters: {
             query?: never;
@@ -851,6 +919,43 @@ export interface components {
             member: components["schemas"]["BoardMemberView"];
             post?: components["schemas"]["ActorsBoardPost"];
             woken: string[] | null;
+        };
+        AgentConfigLink: {
+            path: string;
+            ref: string;
+            type: string;
+        };
+        AgentConfigRepo: {
+            default_branch: string;
+            error?: string;
+            name: string;
+            owner: string;
+            provider: string;
+            ref: string;
+        };
+        AgentConfigReposResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentConfigReposResponseBody.json
+             */
+            readonly $schema?: string;
+            repositories: components["schemas"]["AgentConfigRepo"][] | null;
+        };
+        AgentConfigResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentConfigResponseBody.json
+             */
+            readonly $schema?: string;
+            repositories: components["schemas"]["AgentConfigRepo"][] | null;
+            sections: components["schemas"]["AgentConfigSection"][] | null;
+        };
+        AgentConfigSection: {
+            id: string;
+            links: components["schemas"]["AgentConfigLink"][] | null;
+            title: string;
         };
         AgentDiffResponseBody: {
             /**
@@ -1444,6 +1549,50 @@ export interface components {
             owner: string;
             repo: string;
         };
+        RepoCommit: {
+            author: string;
+            date: string;
+            sha: string;
+            subject: string;
+        };
+        RepoCommitFile: {
+            /** Format: int64 */
+            additions: number;
+            binary: boolean;
+            /** Format: int64 */
+            deletions: number;
+            old_path?: string;
+            patch: string;
+            path: string;
+            truncated: boolean;
+        };
+        RepoCommitResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RepoCommitResponseBody.json
+             */
+            readonly $schema?: string;
+            author: string;
+            body: string;
+            date: string;
+            files: components["schemas"]["RepoCommitFile"][] | null;
+            /** Format: int64 */
+            hidden_files: number;
+            history_start: boolean;
+            sha: string;
+            subject: string;
+        };
+        RepoCommitsResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RepoCommitsResponseBody.json
+             */
+            readonly $schema?: string;
+            commits: components["schemas"]["RepoCommit"][] | null;
+            has_more: boolean;
+        };
         RepoFileResponseBody: {
             /**
              * Format: uri
@@ -1820,6 +1969,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "get-api-v1-agent-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConfigResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-agent-config-repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConfigReposResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-api-v1-agents": {
         parameters: {
             query?: never;
@@ -2533,6 +2740,8 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
+                version?: number;
+                before?: string;
             };
             header?: never;
             path?: never;
@@ -3177,6 +3386,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepoBranchesResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-repos-by-owner-by-repo-commits": {
+        parameters: {
+            query?: {
+                branch?: string;
+                path?: string;
+                skip?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoCommitsResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-repos-by-owner-by-repo-commits-by-sha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoCommitResponseBody"];
                 };
             };
             /** @description Error */

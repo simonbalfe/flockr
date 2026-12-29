@@ -1,6 +1,7 @@
 import { demoMode, useDemo } from "../issues/useWorkDemo";
 import { Dialog } from "../../components/Dialog";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RepoHistory } from "./RepoHistory";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CodeViewer, CopyCodeButton } from "../../components/CodeBlock";
 import { MessageResponse } from "../../components/ai-elements/message";
@@ -20,6 +21,7 @@ import {
   ArrowLeft,
   BookOpen,
   UserRound,
+  History,
 } from "lucide-react";
 import { api } from "../../api/v1";
 import type { components } from "../../api/schema.gen";
@@ -28,7 +30,7 @@ import { EmptyState, LoadingState, PageHeader } from "../../components/app-kit";
 export type GitOrg = components["schemas"]["GitOrg"];
 export type GitRepository = components["schemas"]["GitRepository"];
 
-type RepoLocation = { ref: string; branch: string; path: string };
+export type RepoLocation = { ref: string; branch: string; path: string; view: string; commit: string };
 
 export interface ReposViewProps {
   location: RepoLocation;
@@ -381,10 +383,12 @@ interface RepoTabsProps {
   repo?: GitRepository;
   repos: GitRepository[];
   onOpen: (repo: GitRepository) => void;
+  view?: string;
+  onView?: (view: string) => void;
   children: ReactNode;
 }
 
-function RepoTabs({ repo, repos, onOpen, children }: RepoTabsProps) {
+function RepoTabs({ repo, repos, onOpen, view, onView, children }: RepoTabsProps) {
   const [showPulls, setShowPulls] = useState(false);
   const [search, setSearch] = useState("");
   const supported = !repo || repo.provider === "github";
@@ -403,7 +407,6 @@ function RepoTabs({ repo, repos, onOpen, children }: RepoTabsProps) {
       return (data.pulls ?? []).filter(pull => pull.state === "open");
     },
   });
-  if (!supported) return children;
   const term = search.trim().toLowerCase();
   const results = pulls.data?.filter(pull =>
     `#${pull.number} ${pull.title} ${pull.repo} ${pull.head} ${pull.base} @${pull.author}`.toLowerCase().includes(term)
@@ -413,10 +416,11 @@ function RepoTabs({ repo, repos, onOpen, children }: RepoTabsProps) {
     <>
       <div className="workspace-body shrink-0 pb-5">
         <div role="group" aria-label="Repository view" className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-zinc-600">
-          <button className={segment} aria-pressed={!showPulls} onClick={() => setShowPulls(false)}>{repo ? "Files" : "Repositories"}</button>
-          <button className={segment} aria-pressed={showPulls} onClick={() => setShowPulls(true)}>
+          <button className={segment} aria-pressed={!showPulls && view !== "history"} onClick={() => { setShowPulls(false); onView?.(""); }}>{repo ? "Files" : "Repositories"}</button>
+          {repo && <button className={segment} aria-pressed={!showPulls && view === "history"} onClick={() => { setShowPulls(false); onView?.("history"); }}>History</button>}
+          {supported && <button className={segment} aria-pressed={showPulls} onClick={() => setShowPulls(true)}>
             Pull requests{pulls.data && <span className="ml-2 text-xs text-zinc-500 tabular-nums">{pulls.data.length}</span>}
-          </button>
+          </button>}
         </div>
       </div>
       {showPulls ? (
@@ -484,14 +488,26 @@ export function ReposView({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [orgs, repos]);
 
+  const configReposQ = useQuery({
+    queryKey: ["v1", "agent-config-repos"],
+    enabled: !demoMode,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/agent-config/repos");
+      if (error || !data) throw new Error("Could not load config repositories");
+      return data.repositories ?? [];
+    },
+  });
+  const configRefs = useMemo(() => (configReposQ.data ?? []).map(repo => repo.ref), [configReposQ.data]);
+
   const filteredReposList = useMemo(() => {
+    const rank = (ref: string) => (configRefs.includes(ref) ? configRefs.indexOf(ref) : configRefs.length);
     const q = repoListSearch.trim().toLowerCase();
     return repos.filter((r) => {
       const okOrg = repoOrgFilter === "all" || r.owner === repoOrgFilter;
       const okQ = !q || `${r.provider}:${r.owner}/${r.name}`.toLowerCase().includes(q);
       return okOrg && okQ;
-    });
-  }, [repos, repoListSearch, repoOrgFilter]);
+    }).sort((a, b) => rank(a.ref) - rank(b.ref));
+  }, [repos, repoListSearch, repoOrgFilter, configRefs]);
 
   const repoTreeQ = useQuery({
     queryKey: ["v1", "repo-tree", selectedRepo?.owner, selectedRepo?.name, branch],
@@ -509,10 +525,19 @@ export function ReposView({
   });
 
   const files = repoTreeQ.data?.filter(entry => entry.type === "file") ?? [];
-  const repoFilePath = files.find(entry => entry.path === location.path)?.path || files.find(entry => entry.path.toLowerCase() === "readme.md")?.path || files[0]?.path;
+  const inFolder = location.path ? files.filter(entry => entry.path.startsWith(location.path + "/")) : [];
+  const repoFilePath = files.find(entry => entry.path === location.path)?.path
+    || inFolder.find(entry => entry.path.toLowerCase() === location.path.toLowerCase() + "/readme.md")?.path
+    || inFolder.find(entry => !entry.path.slice(location.path.length + 1).includes("/"))?.path
+    || inFolder[0]?.path
+    || files.find(entry => entry.path.toLowerCase() === "readme.md")?.path || files[0]?.path;
+  const selectedFile = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selectedFile.current?.scrollIntoView({ block: "nearest" });
+  }, [repoFilePath, location.view]);
   const repoFileQ = useQuery({
     queryKey: ["v1", "repo-file", selectedRepo?.owner, selectedRepo?.name, branch, repoFilePath],
-    enabled: Boolean(selectedRepo && repoFilePath),
+    enabled: Boolean(selectedRepo && repoFilePath && location.view !== "history"),
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/repos/{owner}/{repo}/file", {
         params: {
@@ -560,7 +585,7 @@ export function ReposView({
       <div>
         {folderNames.map((name) => {
           const full = prefix ? `${prefix}/${name}` : name;
-          const isOpen = filtering || (repoExpanded[full] ?? location.path.startsWith(full + "/"));
+          const isOpen = filtering || (repoExpanded[full] ?? Boolean(location.path === full || repoFilePath?.startsWith(full + "/")));
           return (
             <div key={full}>
               <button
@@ -586,6 +611,7 @@ export function ReposView({
           return (
             <button
               key={f.path}
+              ref={isSelected ? selectedFile : undefined}
               type="button"
               onClick={() => onNavigate({ ...location, path: f.path })}
               style={{ paddingLeft: `${26 + depth * 14}px` }}
@@ -603,7 +629,7 @@ export function ReposView({
   };
 
   const openRepo = (repo: GitRepository) => {
-    onNavigate({ ref: repo.ref, branch: repo.default_branch, path: "" });
+    onNavigate({ ref: repo.ref, branch: repo.default_branch, path: "", view: "", commit: "" });
     setRepoFilter("");
     setRepoExpanded({});
   };
@@ -615,14 +641,19 @@ export function ReposView({
           title={selectedRepo.owner + "/" + selectedRepo.name}
           subtitle={branch + " · " + selectedRepo.provider}
           actions={<>
-            <button className="ui-secondary" onClick={() => onNavigate({ ref: "", branch: "", path: "" })}><ArrowLeft size={16} />Repositories</button>
+            <button className="ui-secondary" onClick={() => onNavigate({ ref: "", branch: "", path: "", view: "", commit: "" })}><ArrowLeft size={16} />Repositories</button>
             <button className="ui-primary" onClick={() => onSpawnAgentOnRepo(selectedRepo.ref, selectedRepo.name + "-agent")}>
               <Bot size={17} />New agent
             </button>
           </>}
         />
-        <RepoTabs key={selectedRepo.ref} repo={selectedRepo} repos={repos} onOpen={openRepo}>
-          <div className="workspace-split flex-col lg:flex-row">
+        <RepoTabs key={selectedRepo.ref} repo={selectedRepo} repos={repos} onOpen={openRepo} view={location.view}
+          onView={view => onNavigate({ ...location, view, commit: "", path: view === "history" ? "" : location.path })}>
+          {location.view === "history" ? (
+            <RepoHistory owner={selectedRepo.owner} repo={selectedRepo.name} branch={branch} path={location.path} commit={location.commit}
+              onSelect={commit => onNavigate({ ...location, commit })}
+              onPath={path => onNavigate({ ...location, path, commit: "" })} />
+          ) : <div className="workspace-split flex-col lg:flex-row">
             <div className="workspace-pane max-lg:max-h-52 max-lg:w-full max-lg:border-b max-lg:border-r-0">
               {(files.length > 1 || repoFilter) && (
                 <div className="p-3">
@@ -660,7 +691,9 @@ export function ReposView({
                           {languageLabel(languageFromPath(repoFileQ.data.path))}
                         </span>
                       )}
-                      <span>{repoFileQ.data.size.toLocaleString()} bytes</span>
+                      <span className="max-sm:hidden">{repoFileQ.data.size.toLocaleString()} bytes</span>
+                      <button type="button" className="ui-icon" aria-label="File history" title="File history"
+                        onClick={() => onNavigate({ ...location, view: "history", path: repoFileQ.data.path, commit: "" })}><History size={15} /></button>
                       <CopyCodeButton code={repoFileQ.data.content} />
                     </div>
                   </div>
@@ -680,7 +713,7 @@ export function ReposView({
                 <EmptyState title="Unable to load file" action={<button className="underline" onClick={() => void repoFileQ.refetch()}>Retry</button>} />
               )}
             </div>
-          </div>
+          </div>}
         </RepoTabs>
       </>
     );
@@ -722,6 +755,7 @@ export function ReposView({
                       <BookOpen size={18} className="shrink-0 text-zinc-600" />
                       <span className="min-w-0 flex-1">
                         <span className="font-medium">{repo.owner}/{repo.name}</span>
+                        {configRefs.includes(repo.ref) && <span className="ui-pill ml-2">Agent config</span>}
                         <span className="ui-meta mt-1 flex items-center gap-1.5"><GitBranch size={14} />{repo.default_branch} · {repo.provider === "github" ? "GitHub" : repo.provider === "artifacts" ? "Cloudflare Artifacts" : repo.provider}</span>
                       </span>
                       <span className="ui-meta hidden sm:inline">Browse files</span>

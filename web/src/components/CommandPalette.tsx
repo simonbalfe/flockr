@@ -1,6 +1,5 @@
-import { demoMode } from "../features/issues/useWorkDemo";
 import { Dialog } from "./Dialog";
-import { navigation } from "./Sidebar";
+import { isScreenAvailable, navigation } from "./Sidebar";
 import { useEffect, useMemo, useState } from "react";
 import { Bot, MessageSquare, Plug, Search } from "lucide-react";
 import type {
@@ -54,7 +53,7 @@ export function CommandPalette({
     const matchedBoards = boards
       .filter((b) => !q || b.title.toLowerCase().includes(q) || (b.issue_key || "").toLowerCase().includes(q))
       .slice(0, 8);
-    const matchedNav = navigation.filter((n) => (demoMode || n.id !== "work") && (!q || n.label.toLowerCase().includes(q)));
+    const matchedNav = navigation.filter((n) => isScreenAvailable(n.id) && (!q || n.label.toLowerCase().includes(q)));
     const matchedInts = integrations
       .filter((it) => !q || it.name.toLowerCase().includes(q) || (it.description || "").toLowerCase().includes(q))
       .slice(0, 8);

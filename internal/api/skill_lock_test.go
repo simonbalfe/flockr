@@ -94,6 +94,12 @@ func TestSkillsAreImmutable(t *testing.T) {
 		t.Fatalf("approve twice: %d %s", code, out)
 	}
 
+	for _, verb := range []string{"approve", "decline"} {
+		if code, out := post("/api/v1/skills/suggestions/"+verb, map[string]string{"Origin": "https://elsewhere.example"}, map[string]any{"path": fresh}); code != http.StatusForbidden {
+			t.Fatalf("%s from another website: %d %s", verb, code, out)
+		}
+	}
+
 	refused := func(label, out string) {
 		t.Helper()
 		if !strings.Contains(out, "flockr skills fork "+name) {
