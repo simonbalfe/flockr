@@ -15,7 +15,6 @@ import (
 	"github.com/simonbalfe/flockr/internal/api"
 	"github.com/simonbalfe/flockr/internal/runtime"
 	"github.com/simonbalfe/flockr/pkg/db"
-	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
 	"github.com/simonbalfe/flockr/pkg/docs"
 )
 
@@ -43,7 +42,7 @@ func main() {
 			log.Fatal(err)
 		}
 		defer pool.Close()
-		n, err := docs.ImportDir(context.Background(), sqlcgen.New(pool), *importDocsDir, *importPrefix, *importGroup, "simon")
+		n, err := docs.ImportDir(context.Background(), pool, *importDocsDir, *importPrefix, *importGroup, "simon")
 		if err != nil {
 			log.Fatal(err)
 		}

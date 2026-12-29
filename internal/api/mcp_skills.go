@@ -116,7 +116,7 @@ func (s *Server) mcpVisibleSkillGroups(ctx context.Context, project string) ([]s
 
 func (s *Server) mcpSkillCatalog(ctx context.Context, filter mcpSkillFilter) (mcpSkillCatalog, error) {
 	if s.PG == nil {
-		return buildMCPSkillCatalog(nil, nil), nil
+		return buildMCPSkillCatalog(nil, nil, filter), nil
 	}
 	groups, err := s.mcpVisibleSkillGroups(ctx, filter.project)
 	if err != nil {
@@ -129,10 +129,10 @@ func (s *Server) mcpSkillCatalog(ctx context.Context, filter mcpSkillFilter) (mc
 	docs = slices.DeleteFunc(docs, func(d sqlcgen.CoreDoc) bool {
 		return d.Storage != "postgres" || !slices.ContainsFunc(groups, func(g sqlcgen.CoreSkillGroup) bool { return g.ID == d.GroupID })
 	})
-	return buildMCPSkillCatalog(docs, groups), nil
+	return buildMCPSkillCatalog(docs, groups, filter), nil
 }
 
-func buildMCPSkillCatalog(docs []sqlcgen.CoreDoc, groups []sqlcgen.CoreSkillGroup) mcpSkillCatalog {
+func buildMCPSkillCatalog(docs []sqlcgen.CoreDoc, groups []sqlcgen.CoreSkillGroup, filter mcpSkillFilter) mcpSkillCatalog {
 	cat := mcpSkillCatalog{files: map[string]string{}}
 	for _, d := range docs {
 		cat.files[mcpSkillURI(d.Path)] = d.Body
@@ -147,7 +147,7 @@ func buildMCPSkillCatalog(docs []sqlcgen.CoreDoc, groups []sqlcgen.CoreSkillGrou
 	slices.SortFunc(cat.skills, func(a, b mcpSkill) int {
 		return cmp.Or(strings.Compare(a.group, b.group), strings.Compare(a.name, b.name))
 	})
-	cat.addIndex(groups)
+	cat.addIndex(groups, filter.exclude)
 	return cat
 }
 
@@ -238,10 +238,12 @@ func keepYAMLDatesAsText(n *yaml.Node) {
 	}
 }
 
-func (c *mcpSkillCatalog) addIndex(groups []sqlcgen.CoreSkillGroup) {
+func (c *mcpSkillCatalog) addIndex(groups []sqlcgen.CoreSkillGroup, exclude map[string]bool) {
 	byGroup := map[string][]mcpSkill{}
 	for _, sk := range c.skills {
-		byGroup[sk.group] = append(byGroup[sk.group], sk)
+		if !exclude[strings.ToLower(sk.name)] {
+			byGroup[sk.group] = append(byGroup[sk.group], sk)
+		}
 	}
 	groups = slices.DeleteFunc(slices.Clone(groups), func(g sqlcgen.CoreSkillGroup) bool { return len(byGroup[g.ID]) == 0 })
 
@@ -472,4 +474,15 @@ func (s *Server) serveMCPSubscription(w http.ResponseWriter, r *http.Request, id
 			}
 		}
 	}
+}
+
+type mcpSkillFilterKey struct{}
+
+func withMCPSkillFilter(ctx context.Context, f mcpSkillFilter) context.Context {
+	return context.WithValue(ctx, mcpSkillFilterKey{}, f)
+}
+
+func mcpExcluded(ctx context.Context) map[string]bool {
+	f, _ := ctx.Value(mcpSkillFilterKey{}).(mcpSkillFilter)
+	return f.exclude
 }

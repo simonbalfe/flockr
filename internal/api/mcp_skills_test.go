@@ -75,7 +75,7 @@ func TestMCPSkillCatalogFollowsGroupsAndLimits(t *testing.T) {
 		skillDoc("domain-acme", "skills/work/wrong/SKILL.md", "name: other\ndescription: Name differs", "x"),
 		skillDoc("domain-acme", "skills/work/broken/SKILL.md", "name: broken\ndescription: bad: yaml", "x"),
 	}
-	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-planning", Name: "Planning"}, {ID: "domain-acme", Name: "Acme"}})
+	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-planning", Name: "Planning"}, {ID: "domain-acme", Name: "Acme"}}, mcpSkillFilter{})
 	names := func(list []mcpSkill) string {
 		var out []string
 		for _, sk := range list {
@@ -108,7 +108,7 @@ func TestMCPSkillCatalogFollowsGroupsAndLimits(t *testing.T) {
 		}
 		many = append(many, skillDoc("big", fmt.Sprintf("skills/big/s%03d/SKILL.md", i), fm, "x"))
 	}
-	big := buildMCPSkillCatalog(many, []sqlcgen.CoreSkillGroup{{ID: "big", Name: "Big"}})
+	big := buildMCPSkillCatalog(many, []sqlcgen.CoreSkillGroup{{ID: "big", Name: "Big"}}, mcpSkillFilter{})
 	if got := len(big.listed(mcpSkillFilter{})); got != 66 {
 		t.Fatalf("listed %d", got)
 	}

@@ -605,7 +605,8 @@ func (s *Server) ConnectorRegistry() *codemode.ConnectorRegistry {
 		return s.registry
 	}
 	s.registry = &codemode.ConnectorRegistry{
-		ResolveSecret: s.resolveSecretValue,
+		HTTPClient:    &http.Client{Timeout: 60 * time.Second, Transport: connectorTransport{}},
+		ResolveSecret: s.resolveConnectorSecret,
 		LoadConfigs: func(ctx context.Context) ([]codemode.ConnectorConfig, error) {
 			if s.PG == nil {
 				return nil, nil

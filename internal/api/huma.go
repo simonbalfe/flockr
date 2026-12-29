@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"github.com/simonbalfe/flockr/internal/traces"
 	"github.com/simonbalfe/flockr/pkg/codemode"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
+	"github.com/simonbalfe/flockr/pkg/docs"
 	"github.com/simonbalfe/flockr/pkg/sandbox"
 	"github.com/simonbalfe/flockr/pkg/secrets"
 )
@@ -142,7 +144,9 @@ type DocResponse struct {
 }
 
 type ListDocRevisionsInput struct {
-	Path string `query:"path" required:"true"`
+	Path    string    `query:"path" required:"true"`
+	Version int32     `query:"version"`
+	Before  time.Time `query:"before"`
 }
 
 type DocRevisionsResponse struct {
@@ -934,8 +938,8 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if author == "" {
 			author = "simon"
 		}
-		doc, err := s.PG.UpsertDoc(ctx, sqlcgen.UpsertDocParams{
-			Path:      strings.TrimPrefix(strings.TrimSpace(in.Body.Path), "/"),
+		doc, err := docs.Write(ctx, s.PGPool, sqlcgen.UpsertDocParams{
+			Path:      in.Body.Path,
 			GroupID:   groupID,
 			Storage:   storage,
 			MimeType:  mimeType,
@@ -943,17 +947,13 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 			R2Key:     in.Body.R2Key,
 			Body:      in.Body.Body,
 			UpdatedBy: author,
-		})
+		}, in.Body.Message)
+		if errors.Is(err, docs.ErrSkillLocked) {
+			return nil, huma.Error403Forbidden(err.Error())
+		}
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
-		_, _ = s.PG.AppendDocRevision(ctx, sqlcgen.AppendDocRevisionParams{
-			Path:    doc.Path,
-			Version: doc.Version,
-			Body:    doc.Body,
-			Author:  author,
-			Message: in.Body.Message,
-		})
 		return &DocResponse{Body: doc}, nil
 	})
 
@@ -972,7 +972,14 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		revs, err := s.PG.ListDocRevisions(ctx, strings.TrimPrefix(strings.TrimSpace(in.Path), "/"))
+		p := strings.TrimPrefix(strings.TrimSpace(in.Path), "/")
+		var revs []sqlcgen.CoreDocRevision
+		var err error
+		if in.Version > 0 || !in.Before.IsZero() {
+			revs, err = s.PG.FindDocRevision(ctx, sqlcgen.FindDocRevisionParams{Path: p, Version: in.Version, Before: in.Before})
+		} else {
+			revs, err = s.PG.ListDocRevisions(ctx, p)
+		}
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
@@ -1008,7 +1015,7 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if author == "" {
 			author = "simon"
 		}
-		doc, err := s.PG.UpsertDoc(ctx, sqlcgen.UpsertDocParams{
+		doc, err := docs.Write(ctx, s.PGPool, sqlcgen.UpsertDocParams{
 			Path:      cur.Path,
 			GroupID:   cur.GroupID,
 			Storage:   cur.Storage,
@@ -1017,17 +1024,13 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 			R2Key:     cur.R2Key,
 			Body:      target.Body,
 			UpdatedBy: author,
-		})
+		}, fmt.Sprintf("Reverted to v%d", in.Body.Version))
+		if errors.Is(err, docs.ErrSkillLocked) {
+			return nil, huma.Error403Forbidden(err.Error())
+		}
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
-		_, _ = s.PG.AppendDocRevision(ctx, sqlcgen.AppendDocRevisionParams{
-			Path:    doc.Path,
-			Version: doc.Version,
-			Body:    doc.Body,
-			Author:  author,
-			Message: fmt.Sprintf("Reverted to v%d", in.Body.Version),
-		})
 		return &DocResponse{Body: doc}, nil
 	})
 

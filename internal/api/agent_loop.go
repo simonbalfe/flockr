@@ -24,6 +24,7 @@ import (
 	"github.com/simonbalfe/flockr/internal/llm"
 	"github.com/simonbalfe/flockr/pkg/codemode"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
+	"github.com/simonbalfe/flockr/pkg/docs"
 	"github.com/simonbalfe/flockr/pkg/sandbox"
 )
 
@@ -1865,7 +1866,7 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		if msg == "" {
 			msg = "Updated by agent:" + agent.Name
 		}
-		doc, err := s.PG.UpsertDoc(ctx, sqlcgen.UpsertDocParams{
+		doc, err := docs.Write(ctx, s.PGPool, sqlcgen.UpsertDocParams{
 			Path:      p,
 			GroupID:   "global",
 			Storage:   "postgres",
@@ -1874,17 +1875,10 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 			R2Key:     "",
 			Body:      body,
 			UpdatedBy: "agent:" + agent.Name,
-		})
+		}, msg)
 		if err != nil {
 			return "", err
 		}
-		_, _ = s.PG.AppendDocRevision(ctx, sqlcgen.AppendDocRevisionParams{
-			Path:    doc.Path,
-			Version: doc.Version,
-			Body:    doc.Body,
-			Author:  "agent:" + agent.Name,
-			Message: msg,
-		})
 		return fmt.Sprintf("saved %s (v%d)", doc.Path, doc.Version), nil
 
 	case "agent_list":

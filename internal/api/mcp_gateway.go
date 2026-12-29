@@ -202,7 +202,7 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 		if len(params.Arguments) == 0 {
 			params.Arguments = json.RawMessage(`{}`)
 		}
-		text, err := s.execMCPGatewayTool(r.Context(), params.Name, params.Arguments)
+		text, err := s.execMCPGatewayTool(withMCPSkillFilter(r.Context(), parseMCPSkillFilter(r.URL.Query())), params.Name, params.Arguments)
 		if err != nil {
 			reply(map[string]any{
 				"content": []map[string]any{{"type": "text", "text": "Error: " + err.Error()}},
@@ -444,7 +444,7 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 		target = mcpSkillIndexURI
 	}
 	if strings.HasPrefix(target, "skill://") {
-		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{})
+		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{exclude: mcpExcluded(ctx)})
 		if err != nil {
 			return "", err
 		}
@@ -454,6 +454,10 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 		}
 		raw, _ := json.Marshal(map[string]any{"path": target, "body": body})
 		return string(raw), nil
+	}
+	excluded := func(docPath string) bool {
+		parts := strings.Split(docPath, "/")
+		return len(parts) >= 4 && parts[0] == "skills" && mcpExcluded(ctx)[strings.ToLower(parts[2])]
 	}
 	if target != "" {
 		if doc, err := s.PG.GetDoc(ctx, target); err == nil {
@@ -471,6 +475,9 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 		}
 		lower := strings.ToLower(target)
 		for _, d := range docs {
+			if excluded(d.Path) {
+				continue
+			}
 			if strings.EqualFold(d.Path, target) || strings.HasSuffix(strings.ToLower(d.Path), "/"+lower) || strings.HasSuffix(strings.ToLower(d.Path), "/"+lower+".md") || strings.EqualFold(strings.TrimSuffix(d.Path, ".md"), target) {
 				raw, _ := json.Marshal(map[string]any{
 					"path":     d.Path,
@@ -501,6 +508,9 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 	}
 	matches := make([]docMatch, 0, limit)
 	for _, d := range docs {
+		if excluded(d.Path) {
+			continue
+		}
 		if q != "" && !strings.Contains(strings.ToLower(d.Path), q) && !strings.Contains(strings.ToLower(d.Body), q) {
 			continue
 		}

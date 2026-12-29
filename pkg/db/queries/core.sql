@@ -59,9 +59,18 @@ SET group_id = EXCLUDED.group_id,
 RETURNING path, group_id, storage, mime_type, size_bytes, r2_key, body, version, updated_by, updated_at;
 
 -- name: AppendDocRevision :one
-INSERT INTO core.doc_revisions (path, version, body, author, message)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO core.doc_revisions (path, version, body, author, message, created_at)
+VALUES ($1, $2, $3, $4, $5, clock_timestamp())
 RETURNING id, path, version, body, author, message, created_at;
+
+-- name: FindDocRevision :many
+SELECT id, path, version, body, author, message, created_at
+FROM core.doc_revisions
+WHERE path = sqlc.arg(path)
+  AND (sqlc.arg(version)::int = 0 OR version = sqlc.arg(version)::int)
+  AND (sqlc.arg(before)::timestamptz <= '0001-01-01T00:00:00Z'::timestamptz OR created_at <= sqlc.arg(before)::timestamptz)
+ORDER BY version DESC
+LIMIT 1;
 
 -- name: ListDocRevisions :many
 SELECT id, path, version, body, author, message, created_at
