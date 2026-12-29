@@ -16,6 +16,7 @@ const (
 	mcpMaxInstructionsBytes = 4096
 
 	mcpIntro          = "Flockr's shared skills and connectors."
+	mcpForkSentence   = "Skills here cannot be edited. To change one, run `flockr skills fork <name>` in the project and edit the fork; never copy a skill by hand."
 	mcpSearchSentence = "When a task may fit a skill that is not listed here, search before you start: call this server's docs tool with query set to the task in plain words, then open the skill:// address it returns by passing it as path."
 )
 
@@ -121,7 +122,7 @@ func (c mcpSkillCatalog) instructions(filter mcpSkillFilter) string {
 		if len(groups) > 0 {
 			text += "\n\nSkill groups to search:" + strings.Join(mcpGroupLines(groups, groupLimit), "")
 		}
-		return text + "\n\n" + mcpSearchSentence
+		return text + "\n\n" + mcpForkSentence + "\n\n" + mcpSearchSentence
 	}
 	for _, limit := range mcpInstructionDescriptionLimits {
 		if text := compose(mcpSkillLines(skills, limit), others, mcpIndexDescription); len(text) <= mcpMaxInstructionsBytes {

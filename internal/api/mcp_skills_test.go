@@ -75,7 +75,7 @@ func TestMCPSkillCatalogFollowsGroupsAndLimits(t *testing.T) {
 		skillDoc("domain-acme", "skills/work/wrong/SKILL.md", "name: other\ndescription: Name differs", "x"),
 		skillDoc("domain-acme", "skills/work/broken/SKILL.md", "name: broken\ndescription: bad: yaml", "x"),
 	}
-	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-planning", Name: "Planning"}, {ID: "domain-acme", Name: "Acme"}})
+	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-planning", Name: "Planning"}, {ID: "domain-acme", Name: "Acme"}}, mcpSkillFilter{})
 	names := func(list []mcpSkill) string {
 		var out []string
 		for _, sk := range list {
@@ -108,7 +108,7 @@ func TestMCPSkillCatalogFollowsGroupsAndLimits(t *testing.T) {
 		}
 		many = append(many, skillDoc("big", fmt.Sprintf("skills/big/s%03d/SKILL.md", i), fm, "x"))
 	}
-	big := buildMCPSkillCatalog(many, []sqlcgen.CoreSkillGroup{{ID: "big", Name: "Big"}})
+	big := buildMCPSkillCatalog(many, []sqlcgen.CoreSkillGroup{{ID: "big", Name: "Big"}}, mcpSkillFilter{})
 	if got := len(big.listed(mcpSkillFilter{})); got != 66 {
 		t.Fatalf("listed %d", got)
 	}
@@ -246,7 +246,7 @@ func TestMCPPromptsAndInstructions(t *testing.T) {
 		skillDoc("general-engineering", "skills/engineering/background/SKILL.md", "name: background\ndescription: Model only\nuser-invocable: false", "x"),
 		skillDoc("general-writing", "skills/writing/prose/SKILL.md", "name: prose\ndescription: Write well", "x"),
 	}
-	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-engineering", Name: "Engineering"}, {ID: "general-writing", Name: "Writing"}})
+	cat := buildMCPSkillCatalog(docs, []sqlcgen.CoreSkillGroup{{ID: "general-engineering", Name: "Engineering"}, {ID: "general-writing", Name: "Writing"}}, mcpSkillFilter{})
 	filter := mcpSkillFilter{groups: []string{"engineering"}}
 	var names []string
 	for _, p := range cat.prompts(filter) {
@@ -295,7 +295,7 @@ func TestMCPInstructionsStayWithinLimit(t *testing.T) {
 		for i := range count {
 			many = append(many, skillDoc(fmt.Sprintf("general-g%02d", i%20), fmt.Sprintf("skills/big/s%03d/SKILL.md", i), fmt.Sprintf("name: s%03d\ndescription: %s", i, long), "x"))
 		}
-		cat := buildMCPSkillCatalog(many, groups)
+		cat := buildMCPSkillCatalog(many, groups, mcpSkillFilter{})
 		all := []string{}
 		for g := range 20 {
 			all = append(all, fmt.Sprintf("g%02d", g))

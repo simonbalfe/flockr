@@ -15,7 +15,7 @@ import {
 import { api } from "../../api/v1";
 import { EmptyState, PageHeader } from "../../components/app-kit";
 import { buildTree, type CoreDoc, type CoreSkillGroup, type TreeNode } from "../../lib/flockr-helpers";
-import { isSkillPath } from "../../lib/skills";
+import { isSkillPath, isSuggestionPath } from "../../lib/skills";
 import { DocContent, useSkillLint } from "./DocContent";
 import { DocHistory } from "./DocHistory";
 
@@ -117,7 +117,7 @@ export function FilesView({ docs, groups, initialPath, initialEdit = false, onSe
   const { issuesByPath } = useSkillLint();
   const skillCount = useMemo(() => docs.filter((d) => isSkillPath(d.path) && d.path.endsWith("/SKILL.md")).length, [docs]);
   const searching = docFilter.trim() !== "";
-  const listedDocs = useMemo(() => (searching ? docs : docs.filter((d) => !isSkillPath(d.path))), [docs, searching]);
+  const listedDocs = useMemo(() => (searching ? docs : docs.filter((d) => !isSkillPath(d.path) && !isSuggestionPath(d.path))), [docs, searching]);
   const listedGroups = groups
     .map((g) => ({ ...g, count: listedDocs.filter((d) => d.group_id === g.id).length }))
     .filter((g) => g.count > 0);
@@ -268,7 +268,7 @@ export function FilesView({ docs, groups, initialPath, initialEdit = false, onSe
     );
   };
 
-  const fileCount = docs.filter((d) => !isSkillPath(d.path)).length;
+  const fileCount = docs.filter((d) => !isSkillPath(d.path) && !isSuggestionPath(d.path)).length;
   return (
     <>
       <PageHeader

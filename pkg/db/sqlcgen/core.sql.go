@@ -7,11 +7,12 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 )
 
 const appendDocRevision = `-- name: AppendDocRevision :one
-INSERT INTO core.doc_revisions (path, version, body, author, message)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO core.doc_revisions (path, version, body, author, message, created_at)
+VALUES ($1, $2, $3, $4, $5, clock_timestamp())
 RETURNING id, path, version, body, author, message, created_at
 `
 
@@ -68,6 +69,50 @@ WHERE name = $1
 func (q *Queries) DeleteIntegration(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, deleteIntegration, name)
 	return err
+}
+
+const findDocRevision = `-- name: FindDocRevision :many
+SELECT id, path, version, body, author, message, created_at
+FROM core.doc_revisions
+WHERE path = $1
+  AND ($2::int = 0 OR version = $2::int)
+  AND ($3::timestamptz <= '0001-01-01T00:00:00Z'::timestamptz OR created_at <= $3::timestamptz)
+ORDER BY version DESC
+LIMIT 1
+`
+
+type FindDocRevisionParams struct {
+	Path    string    `json:"path"`
+	Version int32     `json:"version"`
+	Before  time.Time `json:"before"`
+}
+
+func (q *Queries) FindDocRevision(ctx context.Context, arg FindDocRevisionParams) ([]CoreDocRevision, error) {
+	rows, err := q.db.Query(ctx, findDocRevision, arg.Path, arg.Version, arg.Before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CoreDocRevision{}
+	for rows.Next() {
+		var i CoreDocRevision
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.Version,
+			&i.Body,
+			&i.Author,
+			&i.Message,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDoc = `-- name: GetDoc :one

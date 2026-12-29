@@ -636,6 +636,9 @@ Usage:
   flockr repos add <clone_url> [--provider github|artifacts|git] [--owner <owner>] [--name <name>] [--secret <name>] [--branch main]
   flockr docs [list] [--group <group-id>]
   flockr skills [list]
+  flockr skills fork|hide|mark <name>
+  flockr skills status|check
+  flockr skills push <name> [--category <category>] [-m <message>]
   flockr bin [list|info|install|sync|publish]
   flockr secrets [status|sync]
   flockr spans [--agent <id>] [--trace <id>] [--harness <name>] [--machine <name>]
@@ -1015,6 +1018,18 @@ async function main(): Promise<void> {
     }
 
     case "skills": {
+      if (["fork", "status", "check", "push", "mark", "hide"].includes(sub)) {
+        const tool = Bun.which("flockr-skills");
+        if (!tool) {
+          fail("flockr-skills is not installed. In the Flockr checkout run: go build -o ~/.local/bin/flockr-skills ./cmd/flockr");
+        }
+        const argv = process.argv.slice(2);
+        const run = Bun.spawnSync([tool, ...argv.slice(argv.indexOf("skills"))], {
+          stdio: ["inherit", "inherit", "inherit"],
+          env: { ...process.env, FLOCKR_URL: base },
+        });
+        process.exit(run.exitCode);
+      }
       const res = await request(base, "GET", "/api/v1/skill-groups");
       printOutput(res, asJson);
       return;

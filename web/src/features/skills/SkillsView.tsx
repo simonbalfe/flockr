@@ -5,6 +5,7 @@ import type { CoreDoc, CoreSkillGroup, GroupProject } from "../../lib/flockr-hel
 import { buildSkills, changedLabel, findSkill, groupSkills, type Skill, type SkillGroup } from "../../lib/skills";
 import { DocContent, useSkillLint, type SkillLintIssue } from "../files/DocContent";
 import { DocHistory } from "../files/DocHistory";
+import { Suggestions } from "./Suggestions";
 
 export interface SkillsViewProps {
   docs: CoreDoc[];
@@ -220,6 +221,7 @@ export function SkillsView({ docs, groups, groupProjects, path, onOpen, onEdit, 
               </div>
               <p role="status" className="sr-only">{filtered ? `${plural(shownCount, "skill")} shown` : ""}</p>
               <div className="min-h-0 flex-1 overflow-y-auto px-[var(--workspace-gutter)] pb-10">
+                <Suggestions docs={docs} skills={skills} onFlash={onFlash} />
                 {shownCount === 0 ? (
                   <EmptyState title="No matching skills" description="Try another word or clear the filters."
                     action={<button type="button" className="ui-secondary" onClick={() => { setQuery(""); setGroupId(""); setReviewOnly(false); }}>Clear filters</button>} />

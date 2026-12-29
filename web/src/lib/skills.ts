@@ -29,6 +29,7 @@ const skillFile = "/SKILL.md";
 const kindOrder = ["General", "Domain"];
 
 export const isSkillPath = (path: string) => path.startsWith("skills/");
+export const isSuggestionPath = (path: string) => path.startsWith("suggestions/");
 
 export function buildSkills(docs: CoreDoc[]): Skill[] {
   const byDir = new Map<string, CoreDoc[]>();

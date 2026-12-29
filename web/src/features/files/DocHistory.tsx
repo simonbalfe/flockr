@@ -9,7 +9,7 @@ import { computeDiffLines, type CoreDoc, type DiffLine } from "../../lib/flockr-
 const contextLines = 3;
 const revisionLimit = 50;
 
-function Changes({ before, after }: { before: string; after: string }) {
+export function Changes({ before, after }: { before: string; after: string }) {
   const rows = useMemo(() => {
     const lines = computeDiffLines(before, after);
     const near = new Set<number>();

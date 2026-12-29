@@ -7,10 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
 )
 
-func ImportDir(ctx context.Context, q *sqlcgen.Queries, rootDir, prefix, groupID, author string) (int, error) {
+func ImportDir(ctx context.Context, pool *pgxpool.Pool, rootDir, prefix, groupID, author string) (int, error) {
 	if strings.TrimSpace(groupID) == "" {
 		groupID = "global"
 	}
@@ -45,7 +46,7 @@ func ImportDir(ctx context.Context, q *sqlcgen.Queries, rootDir, prefix, groupID
 		if err != nil {
 			return err
 		}
-		doc, err := q.UpsertDoc(ctx, sqlcgen.UpsertDocParams{
+		_, err = Write(ctx, pool, sqlcgen.UpsertDocParams{
 			Path:      docPath,
 			GroupID:   groupID,
 			Storage:   "postgres",
@@ -54,17 +55,7 @@ func ImportDir(ctx context.Context, q *sqlcgen.Queries, rootDir, prefix, groupID
 			R2Key:     "",
 			Body:      string(raw),
 			UpdatedBy: author,
-		})
-		if err != nil {
-			return err
-		}
-		_, err = q.AppendDocRevision(ctx, sqlcgen.AppendDocRevisionParams{
-			Path:    doc.Path,
-			Version: doc.Version,
-			Body:    doc.Body,
-			Author:  author,
-			Message: "Imported from " + rootDir,
-		})
+		}, "Imported from "+rootDir)
 		if err != nil {
 			return err
 		}

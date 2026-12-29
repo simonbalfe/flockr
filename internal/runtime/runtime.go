@@ -16,6 +16,7 @@ import (
 	"github.com/simonbalfe/flockr/pkg/codemode"
 	"github.com/simonbalfe/flockr/pkg/db"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
+	"github.com/simonbalfe/flockr/pkg/docs"
 	"github.com/simonbalfe/flockr/pkg/sandbox"
 	"github.com/simonbalfe/flockr/pkg/secrets"
 	"github.com/simonbalfe/flockr/pkg/telemetry"
@@ -89,6 +90,10 @@ func Open(ctx context.Context) (*App, error) {
 		pool, err := db.OpenAndMigrate(ctx, dbURL)
 		if err != nil {
 			return nil, fmt.Errorf("postgres migrate: %w", err)
+		}
+		if _, err := docs.SettleSkillVersions(ctx, pool); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("settle skill versions: %w", err)
 		}
 		pgPool = pool
 		pgQueries = sqlcgen.New(pool)

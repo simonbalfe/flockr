@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/simonbalfe/flockr/pkg/codemode"
+	"github.com/simonbalfe/flockr/pkg/docs"
 )
 
 const maxMCPBatchCalls = 25
@@ -444,7 +445,7 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 		target = mcpSkillIndexURI
 	}
 	if strings.HasPrefix(target, "skill://") {
-		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{project: filter.project})
+		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{project: filter.project, exclude: filter.exclude})
 		if err != nil {
 			return "", err
 		}
@@ -454,6 +455,13 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 		}
 		raw, _ := json.Marshal(map[string]any{"path": target, "body": body})
 		return string(raw), nil
+	}
+	excluded := func(docPath string) bool {
+		if docs.IsSuggestionPath(docPath) {
+			return true
+		}
+		parts := strings.Split(docPath, "/")
+		return len(parts) >= 4 && parts[0] == "skills" && filter.exclude[strings.ToLower(parts[2])]
 	}
 	if target != "" {
 		if doc, err := s.PG.GetDoc(ctx, target); err == nil {
@@ -465,7 +473,7 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 			})
 			return string(raw), nil
 		}
-		docs, err := s.PG.ListDocs(ctx)
+		stored, err := s.PG.ListDocs(ctx)
 		if err != nil {
 			return "", err
 		}
@@ -475,10 +483,10 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 				return "", false, err
 			}
 			sk, ok := cat.named(target)
-			if !ok {
+			if !ok || filter.exclude[strings.ToLower(sk.name)] {
 				return "", false, nil
 			}
-			for _, d := range docs {
+			for _, d := range stored {
 				if mcpSkillURI(d.Path) == sk.URI {
 					raw, _ := json.Marshal(map[string]any{
 						"path":     d.Path,
@@ -498,7 +506,10 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 			}
 		}
 		lower := strings.ToLower(target)
-		for _, d := range docs {
+		for _, d := range stored {
+			if excluded(d.Path) {
+				continue
+			}
 			if strings.EqualFold(d.Path, target) || strings.HasSuffix(strings.ToLower(d.Path), "/"+lower) || strings.HasSuffix(strings.ToLower(d.Path), "/"+lower+".md") || strings.EqualFold(strings.TrimSuffix(d.Path, ".md"), target) {
 				raw, _ := json.Marshal(map[string]any{
 					"path":     d.Path,
@@ -517,7 +528,7 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 		return "", fmt.Errorf("doc %q not found", target)
 	}
 
-	docs, err := s.PG.ListDocs(ctx)
+	stored, err := s.PG.ListDocs(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -533,7 +544,10 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, 
 		Snippet string `json:"snippet"`
 	}
 	matches := make([]docMatch, 0, limit)
-	for _, d := range docs {
+	for _, d := range stored {
+		if excluded(d.Path) {
+			continue
+		}
 		if q != "" && (strings.HasPrefix(d.Path, "skills/") || !strings.Contains(strings.ToLower(d.Path), q) && !strings.Contains(strings.ToLower(d.Body), q)) {
 			continue
 		}
