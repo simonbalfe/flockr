@@ -5,15 +5,24 @@ import (
 	"encoding/json"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
+
+	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
 )
 
 const (
 	mcpPromptArgument       = "input"
 	mcpMaxInstructionsBytes = 4096
+
+	mcpIntro          = "Flockr's shared skills and connectors."
+	mcpSearchSentence = "When a task may fit a skill that is not listed here, search before you start: call this server's docs tool with query set to the task in plain words, then open the skill:// address it returns by passing it as path."
 )
 
-var mcpInstructionDescriptionLimits = []int{mcpIndexDescription, 200, 160, 120, 90, 60, 40, 0}
+var (
+	mcpInstructionDescriptionLimits = []int{mcpIndexDescription, 200, 160, 120, 90, 60, 40, 0}
+	mcpGroupDescriptionLimits       = []int{mcpIndexDescription, 120, 80, 40, 0}
+)
 
 func (c mcpSkillCatalog) prompted(filter mcpSkillFilter) []mcpSkill {
 	var out []mcpSkill
@@ -74,42 +83,98 @@ func (c mcpSkillCatalog) prompt(filter mcpSkillFilter, params json.RawMessage) (
 
 func (s *Server) mcpInstructionsFor(ctx context.Context, query url.Values) string {
 	filter := parseMCPSkillFilter(query)
-	if len(filter.groups) == 0 {
-		return mcpInstructions
-	}
 	cat, err := s.mcpSkillCatalog(ctx, filter)
 	if err != nil {
-		return mcpInstructions
+		cat = mcpSkillCatalog{}
 	}
 	return cat.instructions(filter)
 }
 
 func (c mcpSkillCatalog) instructions(filter mcpSkillFilter) string {
 	var skills []mcpSkill
+	listed, offered := map[string]bool{}, map[string]bool{}
 	for _, sk := range c.skills {
-		if sk.native && !sk.userOnly && filter.lists(sk) {
+		if !sk.native || sk.userOnly || filter.exclude[strings.ToLower(sk.name)] {
+			continue
+		}
+		offered[sk.group] = true
+		if len(filter.groups) > 0 && filter.lists(sk) {
 			skills = append(skills, sk)
+			listed[sk.group] = true
 		}
 	}
-	if len(skills) == 0 {
-		return mcpInstructions
+	var others, all []sqlcgen.CoreSkillGroup
+	for _, g := range c.groups {
+		if offered[g.ID] {
+			all = append(all, g)
+			if !listed[g.ID] {
+				others = append(others, g)
+			}
+		}
 	}
-	const head = mcpInstructions + "\n\nSkills for this project. When a task fits one, open it before you start, even if not asked to."
+	const head = mcpIntro + "\n\nSkills for this project. When a task fits one, open it before you start, even if not asked to."
+	compose := func(skillLines []string, groups []sqlcgen.CoreSkillGroup, groupLimit int) string {
+		text := mcpIntro
+		if len(skills) > 0 {
+			text = head + strings.Join(skillLines, "")
+		}
+		if len(groups) > 0 {
+			text += "\n\nSkill groups to search:" + strings.Join(mcpGroupLines(groups, groupLimit), "")
+		}
+		return text + "\n\n" + mcpSearchSentence
+	}
 	for _, limit := range mcpInstructionDescriptionLimits {
-		text := head + strings.Join(mcpSkillLines(skills, limit), "")
-		if len(text) <= mcpMaxInstructionsBytes {
+		if text := compose(mcpSkillLines(skills, limit), others, mcpIndexDescription); len(text) <= mcpMaxInstructionsBytes {
 			return text
 		}
 	}
-	more := "\nMore in " + mcpSkillIndexURI
-	text := head
-	for _, line := range mcpSkillLines(skills, 0) {
-		if len(text)+len(line)+len(more) > mcpMaxInstructionsBytes {
-			break
+	names := mcpSkillLines(skills, 0)
+	for _, limit := range mcpGroupDescriptionLimits {
+		if text := compose(names, others, limit); len(text) <= mcpMaxInstructionsBytes {
+			return text
 		}
-		text += line
 	}
-	return text + more
+	for _, limit := range mcpGroupDescriptionLimits {
+		room := mcpMaxInstructionsBytes - len(compose(nil, all, limit))
+		if room < 0 && limit > 0 {
+			continue
+		}
+		fit := 0
+		for fit < len(names) && len(names[fit]) <= room {
+			room -= len(names[fit])
+			fit++
+		}
+		return compose(names[:fit], all, limit)
+	}
+	return compose(nil, all, 0)
+}
+
+func mcpGroupLines(groups []sqlcgen.CoreSkillGroup, limit int) []string {
+	lines := make([]string, 0, len(groups))
+	for _, g := range groups {
+		name := g.Name
+		if _, after, ok := strings.Cut(name, ": "); ok {
+			name = after
+		}
+		line := "\n- " + name
+		if about := mcpSnippet(strings.Join(strings.Fields(g.Description), " "), limit); about != "" {
+			line += ": " + about
+		}
+		lines = append(lines, line)
+	}
+	slices.Sort(lines)
+	return lines
+}
+
+func mcpSnippet(text string, limit int) string {
+	runes := []rune(text)
+	if limit <= 0 {
+		return ""
+	}
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string(runes[:limit-3])) + "..."
 }
 
 func mcpSkillLines(skills []mcpSkill, limit int) []string {
@@ -122,10 +187,8 @@ func mcpSkillLines(skills []mcpSkill, limit int) []string {
 			line = "\n\nOpen at skill://" + strings.TrimPrefix(strings.TrimSuffix(at, "/")+"/<name>/SKILL.md", "/") + " :"
 		}
 		line += "\n" + sk.name
-		if runes := []rune(sk.description); limit > 0 && len(runes) <= limit {
-			line += ": " + sk.description
-		} else if limit > 0 {
-			line += ": " + strings.TrimSpace(string(runes[:limit-3])) + "..."
+		if about := mcpSnippet(sk.description, limit); about != "" {
+			line += ": " + about
 		}
 		lines = append(lines, line)
 	}

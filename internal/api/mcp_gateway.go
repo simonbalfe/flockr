@@ -202,7 +202,7 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 		if len(params.Arguments) == 0 {
 			params.Arguments = json.RawMessage(`{}`)
 		}
-		text, err := s.execMCPGatewayTool(r.Context(), params.Name, params.Arguments)
+		text, err := s.execMCPGatewayTool(r.Context(), parseMCPSkillFilter(r.URL.Query()), params.Name, params.Arguments)
 		if err != nil {
 			reply(map[string]any{
 				"content": []map[string]any{{"type": "text", "text": "Error: " + err.Error()}},
@@ -272,21 +272,21 @@ func (s *Server) mcpGatewayToolDefs(ctx context.Context) []map[string]any {
 		},
 		{
 			"name":        "docs",
-			"description": "Search or read skills and docs stored in Flockr's core.docs. Pass path (or name) to read a doc, or query to search.",
+			"description": "Find and read the skills and docs stored in Flockr. Pass query with the task in plain words to get the best matching skills, path to read a doc or skill:// address, or name to read a skill by its name.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"query": map[string]any{"type": "string", "description": "Keyword search query across doc paths and contents"},
+					"query": map[string]any{"type": "string", "description": "The task in plain words, or keywords"},
 					"path":  map[string]any{"type": "string", "description": "Exact doc path to read"},
-					"name":  map[string]any{"type": "string", "description": "Skill or doc name to read"},
-					"limit": map[string]any{"type": "integer", "description": "Max search results (default 10)"},
+					"name":  map[string]any{"type": "string", "description": "Skill name, such as the last folder of its address, or doc name to read"},
+					"limit": map[string]any{"type": "integer", "description": "Max search results (skills: 5, docs: 10)"},
 				},
 			},
 		},
 	}
 }
 
-func (s *Server) execMCPGatewayTool(ctx context.Context, name string, rawArgs json.RawMessage) (string, error) {
+func (s *Server) execMCPGatewayTool(ctx context.Context, filter mcpSkillFilter, name string, rawArgs json.RawMessage) (string, error) {
 	switch name {
 	case "search":
 		var in struct {
@@ -418,14 +418,14 @@ func (s *Server) execMCPGatewayTool(ctx context.Context, name string, rawArgs js
 		return string(raw), nil
 
 	case "docs":
-		return s.execMCPGatewayDocs(ctx, rawArgs)
+		return s.execMCPGatewayDocs(ctx, filter, rawArgs)
 
 	default:
 		return "", fmt.Errorf("unknown tool %q", name)
 	}
 }
 
-func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage) (string, error) {
+func (s *Server) execMCPGatewayDocs(ctx context.Context, filter mcpSkillFilter, rawArgs json.RawMessage) (string, error) {
 	var in struct {
 		Query string `json:"query"`
 		Path  string `json:"path"`
@@ -444,7 +444,7 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 		target = mcpSkillIndexURI
 	}
 	if strings.HasPrefix(target, "skill://") {
-		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{})
+		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{project: filter.project})
 		if err != nil {
 			return "", err
 		}
@@ -469,6 +469,34 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 		if err != nil {
 			return "", err
 		}
+		byName := func() (string, bool, error) {
+			cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{project: filter.project})
+			if err != nil {
+				return "", false, err
+			}
+			sk, ok := cat.named(target)
+			if !ok {
+				return "", false, nil
+			}
+			for _, d := range docs {
+				if mcpSkillURI(d.Path) == sk.URI {
+					raw, _ := json.Marshal(map[string]any{
+						"path":     d.Path,
+						"uri":      sk.URI,
+						"group_id": d.GroupID,
+						"version":  d.Version,
+						"body":     d.Body,
+					})
+					return string(raw), true, nil
+				}
+			}
+			return "", false, nil
+		}
+		if in.Path == "" {
+			if out, ok, err := byName(); ok || err != nil {
+				return out, err
+			}
+		}
 		lower := strings.ToLower(target)
 		for _, d := range docs {
 			if strings.EqualFold(d.Path, target) || strings.HasSuffix(strings.ToLower(d.Path), "/"+lower) || strings.HasSuffix(strings.ToLower(d.Path), "/"+lower+".md") || strings.EqualFold(strings.TrimSuffix(d.Path, ".md"), target) {
@@ -479,6 +507,11 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 					"body":     d.Body,
 				})
 				return string(raw), nil
+			}
+		}
+		if in.Path != "" {
+			if out, ok, err := byName(); ok || err != nil {
+				return out, err
 			}
 		}
 		return "", fmt.Errorf("doc %q not found", target)
@@ -501,7 +534,7 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 	}
 	matches := make([]docMatch, 0, limit)
 	for _, d := range docs {
-		if q != "" && !strings.Contains(strings.ToLower(d.Path), q) && !strings.Contains(strings.ToLower(d.Body), q) {
+		if q != "" && (strings.HasPrefix(d.Path, "skills/") || !strings.Contains(strings.ToLower(d.Path), q) && !strings.Contains(strings.ToLower(d.Body), q)) {
 			continue
 		}
 		snippet := strings.TrimSpace(d.Body)
@@ -518,7 +551,17 @@ func (s *Server) execMCPGatewayDocs(ctx context.Context, rawArgs json.RawMessage
 			break
 		}
 	}
-	raw, _ := json.Marshal(map[string]any{"docs": matches})
+	result := map[string]any{"docs": matches}
+	if q != "" {
+		cat, err := s.mcpSkillCatalog(ctx, mcpSkillFilter{project: filter.project})
+		if err != nil {
+			return "", err
+		}
+		if result["skills"], err = s.mcpSearchSkills(ctx, cat, filter, q, in.Limit); err != nil {
+			return "", err
+		}
+	}
+	raw, _ := json.Marshal(result)
 	return string(raw), nil
 }
 

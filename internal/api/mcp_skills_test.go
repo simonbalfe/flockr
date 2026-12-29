@@ -273,17 +273,152 @@ func TestMCPPromptsAndInstructions(t *testing.T) {
 		t.Fatal(text)
 	}
 
+	if !strings.Contains(text, "\n- Writing") || !strings.HasSuffix(text, mcpSearchSentence) {
+		t.Fatal(text)
+	}
+	if bare := cat.instructions(mcpSkillFilter{}); strings.Contains(bare, "refactoring") || !strings.Contains(bare, "\n- Engineering") || !strings.Contains(bare, "\n- Writing") || !strings.HasSuffix(bare, mcpSearchSentence) {
+		t.Fatal(bare)
+	}
+	if excluded := cat.instructions(mcpSkillFilter{exclude: map[string]bool{"prose": true}}); strings.Contains(excluded, "Writing") {
+		t.Fatal(excluded)
+	}
+}
+
+func TestMCPInstructionsStayWithinLimit(t *testing.T) {
+	long := strings.Repeat("é long ", 40)
 	for _, count := range []int{30, 1000} {
 		var many []sqlcgen.CoreDoc
+		var groups []sqlcgen.CoreSkillGroup
+		for g := range 20 {
+			groups = append(groups, sqlcgen.CoreSkillGroup{ID: fmt.Sprintf("general-g%02d", g), Name: fmt.Sprintf("General: Group %02d", g), Description: long})
+		}
 		for i := range count {
-			many = append(many, skillDoc("big", fmt.Sprintf("skills/big/s%03d/SKILL.md", i), fmt.Sprintf("name: s%03d\ndescription: %s", i, strings.Repeat("é long ", 40)), "x"))
+			many = append(many, skillDoc(fmt.Sprintf("general-g%02d", i%20), fmt.Sprintf("skills/big/s%03d/SKILL.md", i), fmt.Sprintf("name: s%03d\ndescription: %s", i, long), "x"))
 		}
-		text := buildMCPSkillCatalog(many, []sqlcgen.CoreSkillGroup{{ID: "big", Name: "Big"}}).instructions(mcpSkillFilter{groups: []string{"big"}})
-		if len(text) > mcpMaxInstructionsBytes || !strings.Contains(text, "\ns000") {
-			t.Fatal(len(text), text)
+		cat := buildMCPSkillCatalog(many, groups)
+		all := []string{}
+		for g := range 20 {
+			all = append(all, fmt.Sprintf("g%02d", g))
 		}
-		if complete := strings.Contains(text, fmt.Sprintf("\ns%03d", count-1)); complete != (count == 30) || strings.Contains(text, "More in ") == complete {
-			t.Fatal(count, text)
+		for _, filter := range []mcpSkillFilter{{}, {groups: []string{"g00"}}, {groups: all}} {
+			text := cat.instructions(filter)
+			if len(text) > mcpMaxInstructionsBytes || !strings.HasSuffix(text, mcpSearchSentence) {
+				t.Fatal(count, len(text), text)
+			}
+			named := strings.Count(text, "\ns")
+			want := 0
+			for _, sk := range cat.skills {
+				if len(filter.groups) > 0 && filter.lists(sk) {
+					want++
+				}
+			}
+			groupLines := 20
+			if len(filter.groups) > 0 && named == want {
+				groupLines -= len(filter.groups)
+			}
+			if got := strings.Count(text, "\n- Group "); got != groupLines {
+				t.Fatal(count, filter.groups, got, text)
+			}
+			if count == 30 && named != want || len(filter.groups) > 0 && named == 0 {
+				t.Fatal(count, filter.groups, named, want, text)
+			}
 		}
+	}
+}
+
+func TestMCPDocsFindsSkills(t *testing.T) {
+	dsn := os.Getenv("FLOCKR_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("FLOCKR_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.OpenAndMigrate(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	q := sqlcgen.New(pool)
+	tag := "t" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
+	other := tag + "p"
+	for _, id := range []string{tag, other} {
+		if _, err := q.UpsertSkillGroup(ctx, sqlcgen.UpsertSkillGroupParams{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project, err := q.CreateProject(ctx, sqlcgen.CreateProjectParams{ID: uuid.NewString(), Key: strings.ToUpper(tag), Name: tag})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.BindProjectSkillGroup(ctx, sqlcgen.BindProjectSkillGroupParams{ProjectID: project.ID, GroupID: other}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(ctx, "DELETE FROM core.docs WHERE path LIKE '%'||$1||'%'", tag) }()
+	save := func(path, group, body string) {
+		if _, err := q.UpsertDoc(ctx, sqlcgen.UpsertDocParams{Path: path, GroupID: group, Storage: "postgres", MimeType: "text/markdown", Body: body, UpdatedBy: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	skill := func(name, group, extra string) {
+		save("skills/"+tag+"/"+name+"/SKILL.md", group, "---\nname: "+name+"\ndescription: Reach "+tag+" zebrafarmers by post\n"+extra+"---\nsecret body")
+	}
+	skill(tag+"-zebra-letters", tag, "")
+	skill(tag+"-asked", tag, "disable-model-invocation: true\n")
+	skill(tag+"-left-out", tag, "")
+	skill(tag+"-bound", other, "")
+	for i := range 6 {
+		skill(fmt.Sprintf("%s-more%d", tag, i), tag, "")
+	}
+	save("docs/"+tag+".md", tag, "notes "+tag+"-marker")
+
+	srv := httptest.NewServer((&Server{PG: q, PGPool: pool}).Handler())
+	defer srv.Close()
+	docs := func(address string, args map[string]any) string {
+		_, out := modernMCP(t, srv.URL, address, "tools/call", map[string]any{"name": "docs", "arguments": args})
+		return out["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	}
+	search := func(address, query string) []mcpSkillHit {
+		var out struct {
+			Skills []mcpSkillHit `json:"skills"`
+		}
+		text := docs(address, map[string]any{"query": query})
+		if err := json.Unmarshal([]byte(text), &out); err != nil || strings.Contains(text, "secret body") {
+			t.Fatal(err, text)
+		}
+		return out.Skills
+	}
+	exclude := "?exclude=" + tag + "-left-out"
+	hits := search(exclude, "please write to the "+tag+" zebra letters for me")
+	if len(hits) != mcpMaxSkillHits || hits[0].Address != "skill://"+tag+"/"+tag+"-zebra-letters/SKILL.md" || hits[0].Description == "" {
+		t.Fatalf("%+v", hits)
+	}
+	for _, name := range []string{"asked", "left-out", "bound"} {
+		for _, hit := range search(exclude, tag+" "+name) {
+			if hit.Name == tag+"-"+name {
+				t.Fatal("suggested", hit.Name)
+			}
+		}
+	}
+	if hits := search("?project="+project.Key, tag+" bound"); len(hits) == 0 || hits[0].Name != tag+"-bound" {
+		t.Fatalf("%+v", hits)
+	}
+	if hits := search("", "the and of"); len(hits) != 0 {
+		t.Fatalf("%+v", hits)
+	}
+	for _, args := range []map[string]any{{"name": tag + "-zebra-letters"}, {"path": tag + "-asked"}} {
+		if got := docs("", args); !strings.Contains(got, "secret body") || !strings.Contains(got, `"uri":"skill://`) {
+			t.Fatal(got)
+		}
+	}
+	if got := docs("", map[string]any{"name": tag + "-bound"}); !strings.Contains(got, "not found") {
+		t.Fatal(got)
+	}
+	if got := docs("?project="+project.Key, map[string]any{"path": "skill://" + tag + "/" + tag + "-bound/SKILL.md"}); !strings.Contains(got, "secret body") {
+		t.Fatal(got)
+	}
+	if got := docs("", map[string]any{"path": "docs/" + tag + ".md"}); !strings.Contains(got, tag+"-marker") {
+		t.Fatal(got)
+	}
+	if got := docs("", map[string]any{"query": tag + "-marker"}); !strings.Contains(got, `"path":"docs/`+tag+`.md"`) {
+		t.Fatal(got)
 	}
 }

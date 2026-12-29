@@ -125,3 +125,26 @@ WHERE sg.id = 'global'
      WHERE b.group_id = sg.id AND (p.id::text = sqlc.arg(project)::text OR LOWER(p.key) = LOWER(sqlc.arg(project)::text))
    )
 ORDER BY sg.id DESC;
+
+-- name: SearchSkills :many
+WITH skill AS (
+  SELECT s.value->>'uri' AS uri,
+    setweight(to_tsvector('english', translate(s.value->>'name', '-_', '  ')), 'A') ||
+    setweight(to_tsvector('english', s.value->>'description'), 'B') ||
+    setweight(to_tsvector('english', translate(s.value->>'group', '-_', '  ')), 'C') AS terms
+  FROM jsonb_array_elements(sqlc.arg(skills)::jsonb) AS s
+),
+word AS (
+  SELECT plainto_tsquery('simple', lexeme) AS q
+  FROM unnest(tsvector_to_array(to_tsvector('english', translate(sqlc.arg(query)::text, '-_', '  ')))) AS lexeme
+),
+hit AS (
+  SELECT skill.uri, ts_rank(skill.terms, word.q, 1) AS rank, COUNT(*) OVER (PARTITION BY word.q) AS matches
+  FROM skill
+  JOIN word ON skill.terms @@ word.q
+)
+SELECT uri::text AS uri
+FROM hit
+GROUP BY uri
+ORDER BY SUM(rank * ln(1 + (SELECT COUNT(*) FROM skill)::float8 / matches)) DESC, uri
+LIMIT sqlc.arg(max_results)::int;

@@ -46,7 +46,9 @@ One connection to `/mcp` serves the connectors and every Flockr skill, read live
 | Shows prompts as commands | Each skill as a prompt taking free text, without those marked `user-invocable: false` |
 
 - **Groups** come from each skill's `group_id`. A group bound to a project is hidden unless the address names that project.
-- **Address options:** `?project=SHOP` adds that project's groups, `?groups=general,acme` lists only those groups, `?exclude=spec,review` leaves out skills the client already has locally. Skills left out of the list can still be opened by address. With `?groups=`, the server instructions also name those skills, so a model can pick one without prompts from the user.
+- **Address options:** `?project=SHOP` adds that project's groups, `?groups=general,acme` lists only those groups, `?exclude=spec,review` leaves out skills the client already has locally. Skills left out of the list can still be opened by address.
+- **Server instructions** always fit 4,096 characters, what Claude Code keeps. With `?groups=` they name those skills with a short description. They give one line for every other group, from its row in `core.skill_groups`, and tell the model to search for anything not listed. Descriptions are shortened first.
+- **Search:** the `docs` tool takes `query` in plain words and returns the best 5 skills as name, description and address, ranked by Postgres full-text search on name, description and group. Skills marked `disable-model-invocation` are left out. `name` reads a skill by its bare name.
 - **Limit:** clients take 100 skills per server. Past that, skills marked `disable-model-invocation` leave the list first and stay in `all-skills`.
 - **Changes** reach connected clients within about 5 seconds.
 - **Sign-in:** a bearer token when `FLOCKR_MCP_TOKEN` is set.

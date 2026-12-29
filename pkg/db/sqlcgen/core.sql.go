@@ -426,6 +426,56 @@ func (q *Queries) ListVisibleSkillGroups(ctx context.Context, project string) ([
 	return items, nil
 }
 
+const searchSkills = `-- name: SearchSkills :many
+WITH skill AS (
+  SELECT s.value->>'uri' AS uri,
+    setweight(to_tsvector('english', translate(s.value->>'name', '-_', '  ')), 'A') ||
+    setweight(to_tsvector('english', s.value->>'description'), 'B') ||
+    setweight(to_tsvector('english', translate(s.value->>'group', '-_', '  ')), 'C') AS terms
+  FROM jsonb_array_elements($2::jsonb) AS s
+),
+word AS (
+  SELECT plainto_tsquery('simple', lexeme) AS q
+  FROM unnest(tsvector_to_array(to_tsvector('english', translate($3::text, '-_', '  ')))) AS lexeme
+),
+hit AS (
+  SELECT skill.uri, ts_rank(skill.terms, word.q, 1) AS rank, COUNT(*) OVER (PARTITION BY word.q) AS matches
+  FROM skill
+  JOIN word ON skill.terms @@ word.q
+)
+SELECT uri::text AS uri
+FROM hit
+GROUP BY uri
+ORDER BY SUM(rank * ln(1 + (SELECT COUNT(*) FROM skill)::float8 / matches)) DESC, uri
+LIMIT $1::int
+`
+
+type SearchSkillsParams struct {
+	MaxResults int32  `json:"max_results"`
+	Skills     []byte `json:"skills"`
+	Query      string `json:"query"`
+}
+
+func (q *Queries) SearchSkills(ctx context.Context, arg SearchSkillsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, searchSkills, arg.MaxResults, arg.Skills, arg.Query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var uri string
+		if err := rows.Scan(&uri); err != nil {
+			return nil, err
+		}
+		items = append(items, uri)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unbindProjectSkillGroup = `-- name: UnbindProjectSkillGroup :exec
 DELETE FROM core.project_skill_groups
 WHERE project_id = $1 AND group_id = $2

@@ -32,7 +32,6 @@ const (
 	mcpMaxSkillBytes    = 16 << 20
 	mcpSkillsTTLMs      = 5000
 	mcpSkillsWatchEvery = 5 * time.Second
-	mcpInstructions     = "Flockr's shared skills and connectors. When a task may have a skill, open " + mcpSkillIndexURI + " (a resource) to find it by group, then follow that skill. If you cannot read resources, pass the same address to the docs tool as path."
 )
 
 var reMCPSkillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -58,6 +57,7 @@ type mcpSkill struct {
 
 type mcpSkillCatalog struct {
 	skills []mcpSkill
+	groups []sqlcgen.CoreSkillGroup
 	index  mcpSkill
 	files  map[string]string
 }
@@ -134,7 +134,7 @@ func (s *Server) mcpSkillCatalog(ctx context.Context, filter mcpSkillFilter) (mc
 }
 
 func buildMCPSkillCatalog(docs []sqlcgen.CoreDoc, groups []sqlcgen.CoreSkillGroup) mcpSkillCatalog {
-	cat := mcpSkillCatalog{files: map[string]string{}}
+	cat := mcpSkillCatalog{groups: groups, files: map[string]string{}}
 	for _, d := range docs {
 		cat.files[mcpSkillURI(d.Path)] = d.Body
 	}
