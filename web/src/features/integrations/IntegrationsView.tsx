@@ -380,9 +380,11 @@ export function IntegrationsView({ integrations, secrets, onFlash }: Integration
       if (demoMode) {
         return { provider: "openai-codex", url: "https://auth.openai.com/api/accounts/authorize", status: "pending" } as ProviderLoginSession;
       }
-      const res = await appFetch("/api/providers/openai-codex/login", newAccount
-        ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ new_account: true }) }
-        : { method: "POST" });
+      const res = await appFetch("/api/providers/openai-codex/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ new_account: newAccount }),
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || "Could not start ChatGPT sign-in");
@@ -426,7 +428,11 @@ export function IntegrationsView({ integrations, secrets, onFlash }: Integration
   const logoutCodexMut = useMutation({
     mutationFn: async () => {
       if (demoMode) return "";
-      const res = await appFetch("/api/providers/openai-codex/logout", { method: "POST" });
+      const res = await appFetch("/api/providers/openai-codex/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.error || "Could not disconnect ChatGPT");

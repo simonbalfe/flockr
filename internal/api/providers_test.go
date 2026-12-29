@@ -26,7 +26,7 @@ func TestChatGPTSignInRoutes(t *testing.T) {
 		return rec
 	}
 
-	start := post(handler, "/api/providers/openai-codex/login", "")
+	start := post(handler, "/api/providers/openai-codex/login", `{"new_account":false}`)
 	if start.Code != http.StatusOK || !strings.Contains(start.Body.String(), "https://auth.openai.com/api/accounts/authorize?") {
 		t.Fatalf("login: %d", start.Code)
 	}

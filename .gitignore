@@ -18,3 +18,10 @@ web/dist/
 web/package.json.md5
 web/wailsjs/
 clankr-linux-amd64
+private/
+private.*
+private_*
+docs/runbooks/
+scripts/backup-pg-r2.sh
+scripts/sync-public-github.ts
+
