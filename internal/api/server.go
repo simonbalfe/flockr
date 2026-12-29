@@ -41,34 +41,34 @@ type sandboxReadyEntry struct {
 }
 
 type Server struct {
-	PGPool          *pgxpool.Pool
-	PG              *sqlcgen.Queries
-	DBOS            dbos.Context
-	Secrets         *secrets.Store
-	ParquetExporter *telemetry.ParquetExporter
-	Sandbox         sandbox.Provider
-	Auth            *auth.Manager
-	BlobStore       objvfs.StreamStore
-	CacheStore      objvfs.CacheObjectStore
-	StaticDir       string
-	MaxUploadBytes  int64
-	ElectricURL     string
-	ElectricSecret  string
-	events          EventHub
-	piMu            sync.Mutex
-	pi              *llm.PiClient
-	codexMu         sync.Mutex
-	codex           *llm.CodexClient
-	sandboxLockMu  sync.Mutex
-	sandboxLocks   map[string]*sync.Mutex
-	sandboxReadyMu sync.RWMutex
-	sandboxReady   map[string]sandboxReadyEntry
-	boardStore    BoardStore
-	toolStore     ToolStore
-	boardDispatch func(agent sqlcgen.ActorsAgent, threadID, reqID, prompt string, board *BoardTurnMeta)
-	nowFn          func() time.Time
-	monitorOnce    sync.Once
-	monitorStop    chan struct{}
+	PGPool                 *pgxpool.Pool
+	PG                     *sqlcgen.Queries
+	DBOS                   dbos.Context
+	Secrets                *secrets.Store
+	ParquetExporter        *telemetry.ParquetExporter
+	Sandbox                sandbox.Provider
+	Auth                   *auth.Manager
+	BlobStore              objvfs.StreamStore
+	CacheStore             objvfs.CacheObjectStore
+	StaticDir              string
+	MaxUploadBytes         int64
+	ElectricURL            string
+	ElectricSecret         string
+	events                 EventHub
+	piMu                   sync.Mutex
+	pi                     *llm.PiClient
+	codexMu                sync.Mutex
+	codex                  *llm.CodexClient
+	sandboxLockMu          sync.Mutex
+	sandboxLocks           map[string]*sync.Mutex
+	sandboxReadyMu         sync.RWMutex
+	sandboxReady           map[string]sandboxReadyEntry
+	boardStore             BoardStore
+	toolStore              ToolStore
+	boardDispatch          func(agent sqlcgen.ActorsAgent, threadID, reqID, prompt string, board *BoardTurnMeta)
+	nowFn                  func() time.Time
+	monitorOnce            sync.Once
+	monitorStop            chan struct{}
 	defaultIntOnce         sync.Once
 	githubAPIBase          string
 	githubGitBaseURL       string
@@ -177,6 +177,15 @@ func (s *Server) selectLLMClient(provider, model string) (llm.Client, string, st
 	mod := strings.TrimSpace(model)
 	if mod == "" && (prov == "" || prov == "pi") {
 		mod = llm.DefaultModel
+	}
+	directProvider := prov == "anthropic-direct"
+	directModel := prov != "openrouter" && strings.HasPrefix(mod, "anthropic-direct/")
+	if directProvider || directModel {
+		stripped := strings.TrimPrefix(strings.TrimPrefix(mod, "anthropic-direct/"), "anthropic/")
+		if stripped == "" {
+			stripped = llm.DefaultClaudeModel
+		}
+		return &llm.ClaudeDirectClient{Claude: s.claudeClient()}, "anthropic-direct", stripped
 	}
 	claudeProvider := (prov == "anthropic" || prov == "claude-bridge") && !strings.HasPrefix(mod, "google-ai-ultra/") && !strings.HasPrefix(mod, "openai-codex/")
 	claudeModel := prov != "openrouter" && (strings.HasPrefix(mod, "anthropic/") || strings.HasPrefix(mod, "claude-bridge/"))
@@ -581,6 +590,7 @@ func (s *Server) handleListProviders(w http.ResponseWriter, r *http.Request) {
 		"openrouter",
 		"pi-acp",
 		"anthropic",
+		"anthropic-direct",
 		"github-copilot",
 		"gemini",
 	}

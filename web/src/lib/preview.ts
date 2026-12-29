@@ -87,6 +87,7 @@ const previewProviders = [
   { id: "openrouter", label: "OpenRouter", status: "pending", models: ["auto"] },
   { id: "pi-acp", label: "Pi ACP", status: "ready", models: ["default"] },
   { id: "anthropic", label: "Claude plan", status: "not_ready", models: ["claude-sonnet-5-6", "claude-opus-5-6"] },
+  { id: "anthropic-direct", label: "Claude plan (direct)", status: "not_ready", models: ["claude-sonnet-5-6", "claude-opus-5-6"] },
   { id: "github-copilot", label: "GitHub Copilot", status: "invalid", models: ["gpt-5"] },
   { id: "gemini", label: "Gemini", status: "not_ready", models: ["gemini-4-neon"] },
 ];

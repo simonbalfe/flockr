@@ -44,6 +44,7 @@ var knownProviders = []struct {
 	{id: "google-ai-ultra", label: "Google AI Ultra"},
 	{id: "openai-codex", label: "ChatGPT plan"},
 	{id: "anthropic", label: "Claude plan"},
+	{id: "anthropic-direct", label: "Claude plan (direct)"},
 	{id: "github-copilot", label: "GitHub Copilot"},
 }
 
@@ -104,6 +105,17 @@ func (m *Manager) ListProviders(ctx context.Context) []ProviderStatus {
 				out[idx] = ProviderStatus{ID: id, Label: label, Status: status, Message: st.Message}
 				return
 			}
+			if id == "anthropic-direct" {
+				st := m.claudeClient().DirectStatus()
+				status := "not_ready"
+				if st.Connected {
+					status = "ready"
+				} else if st.Invalid {
+					status = "invalid"
+				}
+				out[idx] = ProviderStatus{ID: id, Label: label, Status: status, Message: st.Message}
+				return
+			}
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(cctx, m.PiBin, "auth", "check", "--provider", id)
@@ -134,7 +146,7 @@ func (m *Manager) StartLogin(provider string, newAccount bool) (LoginSession, er
 	if provider == "openai-codex" {
 		return m.startCodexLogin(newAccount)
 	}
-	if provider == "anthropic" {
+	if provider == "anthropic" || provider == "anthropic-direct" {
 		return LoginSession{}, errors.New("run claude on this machine and sign in with your own account")
 	}
 
@@ -200,7 +212,7 @@ func (m *Manager) CompleteLogin(ctx context.Context, provider, callbackURL strin
 }
 
 func (m *Manager) Logout(ctx context.Context, provider string) (string, error) {
-	if provider == "anthropic" {
+	if provider == "anthropic" || provider == "anthropic-direct" {
 		return "", errors.New("sign out with claude on this machine")
 	}
 	if provider == "openai-codex" {

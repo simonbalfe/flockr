@@ -64,7 +64,9 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 	case "openrouter":
 		models = fetchOpenRouterModels(ctx)
 	case "anthropic":
-		models = claudeModels()
+		models = claudeModels("anthropic/")
+	case "anthropic-direct":
+		models = claudeModels("anthropic-direct/")
 	case "github-copilot":
 		models = fetchCopilotModels(ctx)
 	case "gemini":
@@ -163,10 +165,10 @@ func fetchGoogleUltraModels(ctx context.Context) []ModelOption {
 	}
 }
 
-func claudeModels() []ModelOption {
+func claudeModels(prefix string) []ModelOption {
 	out := make([]ModelOption, 0, len(llm.ClaudeModels))
 	for _, id := range llm.ClaudeModels {
-		out = append(out, ModelOption{ID: "anthropic/" + id, Name: id})
+		out = append(out, ModelOption{ID: prefix + id, Name: id})
 	}
 	return out
 }
