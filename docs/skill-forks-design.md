@@ -1,43 +1,86 @@
-# Immutable skills: the real version (design only)
+# Locked skills, project forks and suggestions
 
 ## Flow
 
-Fork, edit in the project, `flockr skills push <name>`, Simon approves, next version.
+`flockr skills fork <name>`, edit in the project, `flockr skills push <name>`, approve on the Skills screen, `flockr skills mark <name>`.
 
-| Piece | Design |
+| Command | Does |
 |---|---|
-| Agent login | Each agent gets its own bearer token: read docs, create proposals. Never approve. No token means read only |
-| Proposal | Push stores files, base version and author. It changes no skill |
-| Screen | Skills gets a Proposals list: diff against the current version, Approve, Reject |
-| Approve | Refused if the base is stale. Writes side files, then `SKILL.md`, in one transaction |
-| New skill | Same flow with base version 0 and a category |
+| `fork <name>` | Copies the skill into the project, labels it `forked_from: <path>@v<N>` and hides the parent in `.mcp.json` and `.rulesync/mcp.json` |
+| `status` | How far each fork is from its parent, whether a merge is clean, and where its suggestion stands |
+| `check` | Fails on an unlabelled or renamed copy, a label naming a path or version Flockr lacks, or a parent still shown |
+| `push <name>` | Sends the whole skill folder as a suggestion with the version it started from. A new skill needs `--category` |
+| `mark <name>` | After approval, labels the local skill as based on the published version |
 
-## Storage (one migration, not written)
+In a project that uses rulesync, `status` and `check` read only `.rulesync/skills`, because rulesync 26.0.0 drops `forked_from` from the copies it generates. A skill written by hand straight into a generated folder is not checked. Run `rulesync generate` after `fork`, `mark` or any edit.
 
-- `core.skill_proposals`: id, name, category, base_version, files jsonb, message, author, status, decided_at.
-- `core.approval_keys`: passkey id and public key.
-- `doc_revisions` foreign key: `ON DELETE CASCADE` becomes `ON DELETE RESTRICT`. Removing a side file also needs a `deleted` flag on `core.docs`.
+## Approval
 
-## Only Simon approves, although agents share his login
+Nothing writes a skill except an approval. Doc writes, imports, Flockr's own agents and `push` are refused or only suggest.
 
-A cookie, token or password on this Mac can be read or driven by an agent. Approval therefore needs a passkey with Touch ID required: the server sends a challenge bound to a hash of the proposal and verifies the signature against the enrolled key. Enrol once, and only from the server host; a second enrolment needs an existing key. The prototype's `FLOCKR_PUBLISH_TOKEN` is then removed.
+- A suggestion is a JSON doc at `suggestions/<name>/<time>.json`. No schema change. Doc writes to `suggestions/` are refused.
+- `POST /api/v1/skills/suggestions/approve` publishes all files as one new version of `SKILL.md`. A suggestion whose parent has moved is refused and writes nothing.
+- Flockr has no sign-in. Anything on its private network can call every endpoint, including approve. Approval is a separate, explicit step, not an identity check.
+- Approve and decline refuse browser requests from other sites, and refuse Flockr's own connectors.
 
-Still open: anyone with SSH to the server or the database password can write directly. That needs an SSH key that asks for a touch, and no database password on the Mac.
+The Decision Inbox is not used: agents resolve decisions as part of ordinary work, so resolving one must not publish.
 
-## What new-skill approval breaks
+## Limits
 
-Agents can no longer create a skill and use it at once. Skill vendoring, the workspace's "change both copies" step and Flockr agents that save what they learned all stop at a proposal.
+| Limit | Effect |
+|---|---|
+| A global skill in `~/.claude/skills` | Claude Code uses it instead of a project fork of the same name. `fork` and `check` warn |
+| Antigravity with a global `flockr` server | The global entry wins over the project's, so a fork's parent stays visible |
+| Pi | Reads `.pi/mcp.json`, not `.mcp.json`. `fork` does not edit it |
+| Claude Code menu | A skill shows as `/flockr:<name>`; the command it completes to is `/mcp__flockr__<name>` |
+| Web Edit and Restore on a skill | Still shown, and fail with "Save failed" |
+| SSH or the database password | Can still write directly |
+| No `flockr skills pull` | To pick up a newer parent: move the fork aside, fork again, redo the change |
 
-## Writes to skills/* that stop once the lock is on
+## What the lock stops
 
 | Writer | Now |
 |---|---|
-| Web: Files save, New file under `skills/`, History restore | 403, shown only as "Save failed" |
-| Web: changing a skill's group by saving the doc | 403 |
-| `POST /api/v1/docs`, `/revert`, `flockr api POST` | 403 |
-| `clankr --import-docs` (default prefix `skills`; used to load `~/workspace/.rulesync/skills`) | Fails on the first file |
-| Flockr agents: `docs_write`, `codemode_exec`, the built-in `flockr` connector, MCP `execute`/`call` | Refused |
-| `~/workspace/README.md`: "change both" the global and Flockr copies | The Flockr half is refused |
-| Flockr doc `memory/agent-harness-layers.md` placing rule for new skills | Refused |
+| Web: Files save, New file under `skills/`, History restore | 403 |
+| `POST /api/v1/docs`, `/revert`, `flockr api POST` | 403 with the fork command |
+| `clankr --import-docs` with the default `skills` prefix | Fails on the first file |
+| Flockr agents: `docs_write`, `codemode_exec`, connectors | Refused |
+| Any instruction that says to edit or add a skill in Flockr directly | Has to change to `push` |
 
-No script in `scripts/` or `~/workspace/tools` writes skills. Skill group create and project binding still work.
+## Keeping history (proposal, not applied)
+
+No code path deletes a doc, and a suggestion that removes a skill file is refused. A direct SQL delete would still erase a doc's history, and with it a fork's base. Proposed migration, not added:
+
+```sql
+-- +goose Up
+ALTER TABLE core.doc_revisions DROP CONSTRAINT doc_revisions_path_fkey;
+ALTER TABLE core.doc_revisions ADD CONSTRAINT doc_revisions_path_fkey
+  FOREIGN KEY (path) REFERENCES core.docs(path) ON UPDATE CASCADE ON DELETE RESTRICT;
+-- +goose Down
+ALTER TABLE core.doc_revisions DROP CONSTRAINT doc_revisions_path_fkey;
+ALTER TABLE core.doc_revisions ADD CONSTRAINT doc_revisions_path_fkey
+  FOREIGN KEY (path) REFERENCES core.docs(path) ON UPDATE CASCADE ON DELETE CASCADE;
+```
+
+Check the constraint's name on the live database first. Removing a skill file would then also need a `deleted` flag on `core.docs`.
+
+## Release
+
+In order, from the main Flockr checkout. No database migration.
+
+1. Back up: `ssh $FLOCKR_DEPLOY_HOST 'docker exec flockr-pg pg_dump -U flockr -Fc flockr' | rclone rcat r2:dev-backups/flockr-pre-skills.dump`, then check the remote size with `rclone ls`.
+2. `git switch main && git merge --ff-only skills-release && flockr-dev check && git push`. The push is public at once.
+3. In the private compose override, add `FLOCKR_CONFIG_REPOS` under the `flockr` service's `environment`, listing the three config repos, workspace first. `flockr-dev save "config repos"`.
+4. Wait for no active runs, then `./scripts/deploy.sh image`. Any deploy cancels active runs. `image` is needed because the environment changed.
+5. Check `/healthz`. On first start, 12 skills whose side files are newer than their `SKILL.md` go up one version.
+6. Install the CLI: `go build -o ~/.local/bin/flockr-skills ./cmd/flockr`, and add it to the workspace tool list. `flockr skills fork` reaches it through the existing `flockr` command.
+7. In the first project: add `"mcp"` to the rulesync features, add `.rulesync/mcp.json` with a `flockr` server at `<flockr address>/mcp?groups=engineering`, run `rulesync generate`, commit.
+8. Remove the 14 hand-copied test skills from that project's `.claude/skills` (every folder there with no source in `.rulesync/skills`). `check` does not see them.
+9. Live test: list, search and open a skill; `fork` one and see the parent disappear; `flockr api POST /api/v1/docs` on a skill returns 403; `push` a change, decline it; push a second, approve it, see the new version on next use, `mark`; `check` passes.
+
+## Rollback
+
+1. `./scripts/deploy.sh rollback` returns to the image before step 4.
+2. `git revert` the merge on `main` and push, so the next deploy does not bring it back.
+3. Remove `~/.local/bin/flockr-skills` and revert the project's commit from step 7.
+4. Version bumps, published suggestions and `suggestions/` docs stay and are harmless to the old server. Restore the dump from step 1 only if data is damaged.

@@ -51,6 +51,7 @@ One connection to `/mcp` serves the connectors and every Flockr skill, read live
 - **Search:** the `docs` tool takes `query` in plain words and returns the best 5 skills as name, description and address, ranked by Postgres full-text search on name, description and group. Skills marked `disable-model-invocation` are left out. `name` reads a skill by its bare name.
 - **Limit:** clients take 100 skills per server. Past that, skills marked `disable-model-invocation` leave the list first and stay in `all-skills`.
 - **Changes** reach connected clients within about 5 seconds.
+- **Locked:** skills cannot be written. A project forks one with `flockr skills fork`, and a change or a new skill is sent with `flockr skills push` and published only when approved on the Skills screen. See [docs/skill-forks-design.md](docs/skill-forks-design.md). The command needs `go build -o ~/.local/bin/flockr-skills ./cmd/flockr`.
 - **Sign-in:** a bearer token when `FLOCKR_MCP_TOKEN` is set.
 
 ## Model providers
@@ -77,8 +78,9 @@ Skills lists every `skills/<folder>/<name>/SKILL.md` with its side files, versio
 
 - Groups are rows in `core.skill_groups`, set by each skill's `group_id`. Text before `: ` in a group's name is its heading, so `Domain: Acme` shows as Acme under Domain.
 - Binding a group to a project (`POST /api/v1/projects/{id}/skill-groups`) marks its skills "Only for" that project.
-- Versions compares any two versions and restores an older one as a new version.
-- Files & Memory leaves skills out until you search. Editing a skill opens there.
+- Versions compares any two versions.
+- Waiting suggestions are listed first, each with its changes, Approve and Decline. There is no sign-in, so anyone on the private network can approve.
+- Files & Memory leaves skills out until you search.
 
 ## Agent config and repository history
 
