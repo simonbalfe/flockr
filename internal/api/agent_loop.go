@@ -2831,7 +2831,28 @@ func (s *Server) executeAgentTurn(bg context.Context, dbosCtx dbos.Context, in A
 	prompt := in.Prompt
 
 	runCtx, cancelRun := context.WithCancel(bg)
-	s.registerActiveRun(agent.ID, reqID, threadID, cancelRun)
+	saveReply := func(content string, tokens int32) {
+		if s.PG == nil {
+			return
+		}
+		saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(bg), 10*time.Second)
+		defer cancelSave()
+		if _, err := s.PG.InsertMessage(saveCtx, sqlcgen.InsertMessageParams{
+			ThreadID:  threadID,
+			RunID:     &reqID,
+			Role:      "assistant",
+			Content:   content,
+			ToolCalls: []byte("[]"),
+			Tokens:    tokens,
+		}); err != nil {
+			log.Printf("save reply for run %s failed: %v", reqID, err)
+		}
+	}
+	reply := &runReply{persist: func(content string) {
+		saveReply(content, 0)
+		s.emit("agent-messages")
+	}}
+	s.registerActiveRun(agent.ID, reqID, threadID, cancelRun, reply)
 	defer func() {
 		cancelRun()
 		s.unregisterActiveRun(agent.ID, reqID)
@@ -2955,11 +2976,12 @@ func (s *Server) executeAgentTurn(bg context.Context, dbosCtx dbos.Context, in A
 
 	finishCancelled := func() (AgentTurnOutput, error) {
 		cancelCtx := context.Background()
+		stoppedText := reply.saveStopped()
 		if s.PG != nil {
 			_ = s.PG.CompleteRun(cancelCtx, sqlcgen.CompleteRunParams{
 				RequestID:   reqID,
 				Status:      "cancelled",
-				FinalAnswer: "",
+				FinalAnswer: stoppedText,
 				Error:       "cancelled by user",
 			})
 			rootAttrs, _ := json.Marshal(map[string]any{
@@ -2967,7 +2989,7 @@ func (s *Server) executeAgentTurn(bg context.Context, dbosCtx dbos.Context, in A
 				"model":        modelName,
 				"engine":       engineName,
 				"prompt":       prompt,
-				"final_answer": "",
+				"final_answer": stoppedText,
 				"total_tokens": totalTokens,
 				"error":        "cancelled by user",
 			})
@@ -3113,7 +3135,7 @@ func (s *Server) executeAgentTurn(bg context.Context, dbosCtx dbos.Context, in A
 		}
 		turnStart := time.Now().UTC()
 		stepMsgID := uuid.NewString()
-		text := &liveText{emit: s.emitAGUI, base: AGUIEvent{ThreadID: threadID, RunID: reqID, AgentID: agent.ID, MessageID: stepMsgID}}
+		text := &liveText{emit: s.emitAGUI, base: AGUIEvent{ThreadID: threadID, RunID: reqID, AgentID: agent.ID, MessageID: stepMsgID}, reply: reply}
 		resp, cerr := runLLMStep(fmt.Sprintf("llm.chat.step_%d", step+1), llm.ChatRequest{
 			Model:    modelName,
 			Messages: chatMsgs,
@@ -3130,6 +3152,7 @@ func (s *Server) executeAgentTurn(bg context.Context, dbosCtx dbos.Context, in A
 			text.delta(resp.Content)
 		}
 		text.end()
+		reply.endStep(resp.Content)
 		totalTokens += resp.TotalTokens
 		if resp.InputTokens > 0 {
 			lastInputTokens = resp.InputTokens
@@ -3436,15 +3459,16 @@ func (s *Server) executeAgentTurn(bg context.Context, dbosCtx dbos.Context, in A
 	if strings.TrimSpace(finalReply) == "" {
 		finalReply = "Paused after 30-minute time limit; reply 'continue' to keep going."
 	}
-	_, _ = s.PG.InsertMessage(bg, sqlcgen.InsertMessageParams{
-		ThreadID:   threadID,
-		RunID:      &reqID,
-		Role:       "assistant",
-		Content:    finalReply,
-		ToolCalls:  []byte("[]"),
-		ToolCallID: "",
-		Tokens:     int32(totalTokens),
-	})
+	if !reply.claim() {
+		return finishCancelled()
+	}
+	bg = context.WithoutCancel(bg)
+	if status == "error" {
+		if partial := reply.marked(replyInterruptedNote); partial != "" {
+			saveReply(partial, 0)
+		}
+	}
+	saveReply(finalReply, int32(totalTokens))
 	runStatus := "done"
 	if status == "error" {
 		runStatus = "error"

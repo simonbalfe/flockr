@@ -4,6 +4,7 @@ type liveText struct {
 	emit    func(AGUIEvent)
 	base    AGUIEvent
 	started bool
+	reply   *runReply
 }
 
 func (l *liveText) send(eventType string, set func(*AGUIEvent)) {
@@ -16,7 +17,7 @@ func (l *liveText) send(eventType string, set func(*AGUIEvent)) {
 }
 
 func (l *liveText) delta(delta string) {
-	if delta == "" {
+	if delta == "" || !l.reply.stream(delta) {
 		return
 	}
 	if !l.started {
@@ -27,7 +28,7 @@ func (l *liveText) delta(delta string) {
 }
 
 func (l *liveText) reset() {
-	if !l.started {
+	if !l.started || !l.reply.discard() {
 		return
 	}
 	l.started = false

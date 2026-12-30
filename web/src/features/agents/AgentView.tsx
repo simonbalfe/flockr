@@ -281,7 +281,9 @@ export function AgentView({
           readyConnectorsCount={readyConnectorsCount}
           onOpenConfig={() => setConfigOpen(true)}
           onMessageSent={onMessageSent}
-          onCancelRun={(recipient) => onClearFinishedStream?.(recipient)}
+          onCancelRun={(recipient) => {
+            if (!activeStream?.text) onClearFinishedStream?.(recipient);
+          }}
         />
       </div>
 

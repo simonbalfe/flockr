@@ -13,9 +13,10 @@ type activeRunHandle struct {
 	runID    string
 	threadID string
 	cancel   context.CancelFunc
+	reply    *runReply
 }
 
-func (s *Server) registerActiveRun(agentID, runID, threadID string, cancel context.CancelFunc) {
+func (s *Server) registerActiveRun(agentID, runID, threadID string, cancel context.CancelFunc, reply *runReply) {
 	s.activeRunsMu.Lock()
 	defer s.activeRunsMu.Unlock()
 	if s.activeRuns == nil {
@@ -25,6 +26,7 @@ func (s *Server) registerActiveRun(agentID, runID, threadID string, cancel conte
 		runID:    runID,
 		threadID: threadID,
 		cancel:   cancel,
+		reply:    reply,
 	}
 }
 
@@ -46,12 +48,14 @@ func (s *Server) cancelActiveRun(agentID string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	h.reply.stop()
 	if h.cancel != nil {
 		h.cancel()
 	}
 	if s.DBOS != nil && h.runID != "" {
 		_ = dbos.CancelWorkflow(s.DBOS, h.runID)
 	}
+	h.reply.saveStopped()
 	s.emitAGUI(AGUIEvent{
 		Type:     AGUIEventRunFinished,
 		ThreadID: h.threadID,

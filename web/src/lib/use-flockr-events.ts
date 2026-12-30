@@ -31,6 +31,7 @@ interface FlockrSSEPayload {
   content?: string;
   message?: string;
   error?: string;
+  outcome?: { type?: string };
 }
 
 export function useFlockrEvents(qc: QueryClient) {
@@ -251,6 +252,7 @@ export function useFlockrEvents(qc: QueryClient) {
                 setStreamByAgent((prev) => {
                   const cur = prev[aid];
                   if (!cur || !cur.finished || (rid && cur.runId !== rid)) return prev;
+                  if (msg.outcome?.type === "cancelled" && cur.text) return prev;
                   const next = { ...prev };
                   delete next[aid];
                   return next;

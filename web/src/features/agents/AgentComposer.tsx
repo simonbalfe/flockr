@@ -21,6 +21,19 @@ import {
 } from "../../components/ai-elements/prompt-input";
 
 const MAX_UPLOAD_BYTES = 1 << 30;
+const MAX_BUFFERED_RETRY_BYTES = 100 * (1 << 20);
+
+async function postUpload(form: FormData, fileSize: number): Promise<Response> {
+  const resp = await appFetch("/api/v1/uploads", { method: "POST", body: form });
+  const desktopDroppedBody = window.location.protocol === "wails:" && resp.status === 400;
+  if (!desktopDroppedBody || fileSize > MAX_BUFFERED_RETRY_BYTES) return resp;
+  const encoded = new Response(form);
+  return appFetch("/api/v1/uploads", {
+    method: "POST",
+    headers: { "Content-Type": encoded.headers.get("Content-Type") ?? "" },
+    body: await encoded.arrayBuffer(),
+  });
+}
 
 export interface UploadedAttachment {
   id: string;
@@ -158,7 +171,7 @@ export function AgentComposer({
         }
         const fd = new FormData();
         fd.append("file", file, name);
-        const resp = await appFetch("/api/v1/uploads", { method: "POST", body: fd });
+        const resp = await postUpload(fd, file.size);
         if (!resp.ok) {
           throw new Error((await resp.text()) || `Upload failed (${resp.status})`);
         }
