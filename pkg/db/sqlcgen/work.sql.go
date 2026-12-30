@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 )
 
 const createDecision = `-- name: CreateDecision :one
@@ -50,21 +51,23 @@ func (q *Queries) CreateDecision(ctx context.Context, arg CreateDecisionParams) 
 }
 
 const createIssue = `-- name: CreateIssue :one
-INSERT INTO work.issues (id, key, project_id, title, body, kind, state, priority, branch)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at
+INSERT INTO work.issues (id, key, project_id, title, body, kind, state, priority, branch, estimate_minutes, parent_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id
 `
 
 type CreateIssueParams struct {
-	ID        string `json:"id"`
-	Key       string `json:"key"`
-	ProjectID string `json:"project_id"`
-	Title     string `json:"title"`
-	Body      string `json:"body"`
-	Kind      string `json:"kind"`
-	State     string `json:"state"`
-	Priority  string `json:"priority"`
-	Branch    string `json:"branch"`
+	ID              string  `json:"id"`
+	Key             string  `json:"key"`
+	ProjectID       string  `json:"project_id"`
+	Title           string  `json:"title"`
+	Body            string  `json:"body"`
+	Kind            string  `json:"kind"`
+	State           string  `json:"state"`
+	Priority        string  `json:"priority"`
+	Branch          string  `json:"branch"`
+	EstimateMinutes *int32  `json:"estimate_minutes"`
+	ParentID        *string `json:"parent_id"`
 }
 
 func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (WorkIssue, error) {
@@ -78,6 +81,8 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (WorkI
 		arg.State,
 		arg.Priority,
 		arg.Branch,
+		arg.EstimateMinutes,
+		arg.ParentID,
 	)
 	var i WorkIssue
 	err := row.Scan(
@@ -94,6 +99,8 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (WorkI
 		&i.PrUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EstimateMinutes,
+		&i.ParentID,
 	)
 	return i, err
 }
@@ -163,6 +170,35 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (W
 	return i, err
 }
 
+const getIssue = `-- name: GetIssue :one
+SELECT id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id
+FROM work.issues
+WHERE key = $1::text OR id::text = $1::text
+`
+
+func (q *Queries) GetIssue(ctx context.Context, idOrKey string) (WorkIssue, error) {
+	row := q.db.QueryRow(ctx, getIssue, idOrKey)
+	var i WorkIssue
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.ProjectID,
+		&i.Title,
+		&i.Body,
+		&i.Kind,
+		&i.State,
+		&i.Priority,
+		&i.Branch,
+		&i.AssigneeAgentID,
+		&i.PrUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.EstimateMinutes,
+		&i.ParentID,
+	)
+	return i, err
+}
+
 const listIssueComments = `-- name: ListIssueComments :many
 SELECT id, issue_id, author, body, mentions, created_at
 FROM work.comments
@@ -198,21 +234,74 @@ func (q *Queries) ListIssueComments(ctx context.Context, issueID string) ([]Work
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at
-FROM work.issues
-ORDER BY updated_at DESC
-LIMIT 200
+WITH RECURSIVE subtree AS (
+  SELECT r.id AS root_id, r.id, r.estimate_minutes FROM work.issues r
+  UNION ALL
+  SELECT s.root_id, c.id, c.estimate_minutes FROM subtree s JOIN work.issues c ON c.parent_id = s.id
+), totals AS (
+  SELECT root_id, SUM(estimate_minutes) AS total FROM subtree GROUP BY root_id
+)
+SELECT i.id, i.key, i.project_id, i.title, i.body, i.kind, i.state, i.priority, i.branch, i.assignee_agent_id, i.pr_url, i.created_at, i.updated_at, i.estimate_minutes, i.parent_id, p.key AS parent_key, COALESCE(t.total, 0)::bigint AS total_estimate_minutes
+FROM work.issues i
+JOIN totals t ON t.root_id = i.id
+LEFT JOIN work.issues p ON p.id = i.parent_id
+WHERE ($1::uuid IS NULL OR i.project_id = $1::uuid)
+  AND ($2::text IS NULL OR i.state = $2::text)
+  AND (NOT $3::boolean OR i.parent_id IS NULL)
+  AND ($4::text IS NULL OR i.priority = $4::text)
+  AND ($5::text IS NULL OR i.kind = $5::text)
+  AND ($6::uuid IS NULL OR i.parent_id = $6::uuid)
+ORDER BY i.updated_at DESC
+LIMIT $7::integer
 `
 
-func (q *Queries) ListIssues(ctx context.Context) ([]WorkIssue, error) {
-	rows, err := q.db.Query(ctx, listIssues)
+type ListIssuesParams struct {
+	ProjectID *string `json:"project_id"`
+	State     *string `json:"state"`
+	TopLevel  bool    `json:"top_level"`
+	Priority  *string `json:"priority"`
+	Kind      *string `json:"kind"`
+	ParentID  *string `json:"parent_id"`
+	RowLimit  int32   `json:"row_limit"`
+}
+
+type ListIssuesRow struct {
+	ID                   string    `json:"id"`
+	Key                  string    `json:"key"`
+	ProjectID            string    `json:"project_id"`
+	Title                string    `json:"title"`
+	Body                 string    `json:"body"`
+	Kind                 string    `json:"kind"`
+	State                string    `json:"state"`
+	Priority             string    `json:"priority"`
+	Branch               string    `json:"branch"`
+	AssigneeAgentID      *string   `json:"assignee_agent_id"`
+	PrUrl                string    `json:"pr_url"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
+	EstimateMinutes      *int32    `json:"estimate_minutes"`
+	ParentID             *string   `json:"parent_id"`
+	ParentKey            *string   `json:"parent_key"`
+	TotalEstimateMinutes int64     `json:"total_estimate_minutes"`
+}
+
+func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
+	rows, err := q.db.Query(ctx, listIssues,
+		arg.ProjectID,
+		arg.State,
+		arg.TopLevel,
+		arg.Priority,
+		arg.Kind,
+		arg.ParentID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []WorkIssue{}
+	items := []ListIssuesRow{}
 	for rows.Next() {
-		var i WorkIssue
+		var i ListIssuesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Key,
@@ -227,6 +316,10 @@ func (q *Queries) ListIssues(ctx context.Context) ([]WorkIssue, error) {
 			&i.PrUrl,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.EstimateMinutes,
+			&i.ParentID,
+			&i.ParentKey,
+			&i.TotalEstimateMinutes,
 		); err != nil {
 			return nil, err
 		}
@@ -338,21 +431,43 @@ func (q *Queries) ResolveDecision(ctx context.Context, arg ResolveDecisionParams
 	return i, err
 }
 
-const updateIssueState = `-- name: UpdateIssueState :one
+const updateIssue = `-- name: UpdateIssue :one
 UPDATE work.issues
-SET state = $2, pr_url = COALESCE(NULLIF($3::text, ''), pr_url), updated_at = NOW()
-WHERE key = $1 OR id::text = $1
-RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at
+SET state = COALESCE($1::text, state),
+  pr_url = COALESCE(NULLIF($2::text, ''), pr_url),
+  priority = COALESCE($3::text, priority),
+  kind = COALESCE($4::text, kind),
+  estimate_minutes = CASE WHEN $5::boolean THEN $6::integer ELSE estimate_minutes END,
+  parent_id = CASE WHEN $7::boolean THEN $8::uuid ELSE parent_id END,
+  updated_at = NOW()
+WHERE key = $9::text OR id::text = $9::text
+RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id
 `
 
-type UpdateIssueStateParams struct {
-	Key     string `json:"key"`
-	State   string `json:"state"`
-	Column3 string `json:"column_3"`
+type UpdateIssueParams struct {
+	State           *string `json:"state"`
+	PrUrl           *string `json:"pr_url"`
+	Priority        *string `json:"priority"`
+	Kind            *string `json:"kind"`
+	SetEstimate     bool    `json:"set_estimate"`
+	EstimateMinutes *int32  `json:"estimate_minutes"`
+	SetParent       bool    `json:"set_parent"`
+	ParentID        *string `json:"parent_id"`
+	IDOrKey         string  `json:"id_or_key"`
 }
 
-func (q *Queries) UpdateIssueState(ctx context.Context, arg UpdateIssueStateParams) (WorkIssue, error) {
-	row := q.db.QueryRow(ctx, updateIssueState, arg.Key, arg.State, arg.Column3)
+func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (WorkIssue, error) {
+	row := q.db.QueryRow(ctx, updateIssue,
+		arg.State,
+		arg.PrUrl,
+		arg.Priority,
+		arg.Kind,
+		arg.SetEstimate,
+		arg.EstimateMinutes,
+		arg.SetParent,
+		arg.ParentID,
+		arg.IDOrKey,
+	)
 	var i WorkIssue
 	err := row.Scan(
 		&i.ID,
@@ -368,6 +483,8 @@ func (q *Queries) UpdateIssueState(ctx context.Context, arg UpdateIssueStatePara
 		&i.PrUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EstimateMinutes,
+		&i.ParentID,
 	)
 	return i, err
 }

@@ -27,10 +27,13 @@ function threadFor(run: RunRow, key: string): ThreadRow {
   };
 }
 
-function createIssueRow(project: Project, key: string, title: string, body: string, priority: string): IssueRow {
+type IssueValues = Pick<IssueRow, "priority" | "kind" | "estimate_minutes" | "parent_id">;
+const defaultIssueValues: IssueValues = { priority: "medium", kind: "feature", estimate_minutes: null, parent_id: null };
+
+function createIssueRow(project: Project, key: string, title: string, body: string, values: IssueValues): IssueRow {
   const now = new Date().toISOString();
   return {
-    id: previewId(), project_id: project.id, key, title, body, priority, kind: "task",
+    id: previewId(), project_id: project.id, key, title, body, ...values,
     state: "todo", branch: "", pr_url: "", assignee_agent_id: null, created_at: now, updated_at: now,
   };
 }
@@ -81,15 +84,18 @@ export function useWorkDemo(source: WorkData) {
     setSnapshot(prev => ({ ...prev, projects: [...prev.projects, project] }));
     return project;
   }
-  function createIssue(project: Project, key: string, title: string, body: string, priority: string) {
-    const issue = createIssueRow(project, key, title, body, priority);
+  function updateIssue(id: string, values: Partial<IssueValues>) {
+    setSnapshot(prev => ({ ...prev, issues: prev.issues.map(i => i.id === id ? { ...i, ...values, updated_at: new Date().toISOString() } : i) }));
+  }
+  function createIssue(project: Project, key: string, title: string, body: string, values: IssueValues) {
+    const issue = createIssueRow(project, key, title, body, values);
     setSnapshot(prev => ({ ...prev, issues: [issue, ...prev.issues] }));
     return issue;
   }
   function assign(project: Project, linked: IssueRow | undefined, selected: AgentRow | undefined, model: string, prompt: string) {
     let n = 1;
     while (snapshot.issues.some(i => i.key === project.key + "-" + n)) n++;
-    const issue = linked ?? createIssueRow(project, project.key + "-" + n, prompt.split("\n")[0], prompt, "medium");
+    const issue = linked ?? createIssueRow(project, project.key + "-" + n, prompt.split("\n")[0], prompt, defaultIssueValues);
     const agent = selected ?? {
       id: previewId(), name: issue.key + " agent", model, repo_ref: project.repo_ref, lifecycle: "spawn_per_key",
       webhook_rule: "", sandbox_mode: "none", role: "Worker", provider: "demo", allowed_integrations: [], created_at: new Date().toISOString(),
@@ -111,7 +117,7 @@ export function useWorkDemo(source: WorkData) {
   function setPreviewData(update: (data: WorkData) => WorkData) {
     if (demoMode) setSnapshot(update);
   }
-  return { data: demoMode ? snapshot : source, setPreviewData, createProject, createIssue, assign, resolve, removeAgent };
+  return { data: demoMode ? snapshot : source, setPreviewData, createProject, createIssue, updateIssue, assign, resolve, removeAgent };
 }
 
 export const DemoContext = createContext<ReturnType<typeof useWorkDemo> | null>(null);

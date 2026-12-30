@@ -42,6 +42,8 @@ func (r fakeIssueRow) Scan(dest ...any) error {
 	*dest[10].(*string) = i.PrUrl
 	*dest[11].(*time.Time) = i.CreatedAt
 	*dest[12].(*time.Time) = i.UpdatedAt
+	*dest[13].(**int32) = i.EstimateMinutes
+	*dest[14].(**string) = i.ParentID
 	return nil
 }
 
@@ -57,14 +59,16 @@ func (d *fakeIssueDB) QueryRow(_ context.Context, sql string, args ...any) pgx.R
 	if !strings.Contains(sql, "UPDATE work.issues") {
 		return fakeIssueRow{err: pgx.ErrNoRows}
 	}
-	target, _ := args[0].(string)
-	state, _ := args[1].(string)
-	prURL, _ := args[2].(string)
+	target, _ := args[8].(string)
+	state, _ := args[0].(*string)
+	prURL, _ := args[1].(*string)
 	for k, iss := range d.issues {
 		if iss.Key == target || iss.ID == target {
-			iss.State = state
-			if prURL != "" {
-				iss.PrUrl = prURL
+			if state != nil {
+				iss.State = *state
+			}
+			if prURL != nil && *prURL != "" {
+				iss.PrUrl = *prURL
 			}
 			iss.UpdatedAt = time.Now().UTC()
 			d.issues[k] = iss

@@ -10,14 +10,25 @@ const agents: AgentRow[] = ["Avery", "Casey"].map((name, index) => ({
   role: index ? "Quality reviewer" : "Frontend engineer", provider: "pi", model: index ? "openai-codex/gpt-5.6-sol" : "google-ai-ultra/gemini-4-neon",
   repo_ref: repo, allowed_integrations: [], created_at: now,
 }));
-const issues: IssueRow[] = ["Review mobile checkout", "Fix receipt email"].map((title, index) => ({
+const reviewIssues: IssueRow[] = ["Review mobile checkout", "Fix receipt email"].map((title, index) => ({
   id: "i" + (index + 1), key: "SHOP-" + (index + 1), title, project_id: "p1",
   body: index
     ? "Include the total and order number in the email template.\n\n```sql\nSELECT id, total_cents, currency\nFROM orders\nWHERE status = 'paid';\n```"
     : "Check the address form and order summary at phone width.\n\n```ts\nexport function formatTotal(cents: number): string {\n  return `$${(cents / 100).toFixed(2)}`;\n}\n```",
-  kind: "task", state: index ? "todo" : "in_progress", priority: "normal", branch: "main",
+  kind: index ? "bug" : "feature", state: index ? "todo" : "in_progress", priority: index ? "high" : "medium", branch: "main",
+  estimate_minutes: index ? 90 : 60, parent_id: null,
   assignee_agent_id: index ? null : "a1", pr_url: "", ...times,
 }));
+const subIssues: IssueRow[] = ([
+  ["Speed up the address lookup", "performance", "critical", 180, "i1"],
+  ["Cache postcode results", "tech_debt", "low", 120, "i3"],
+  ["Hide card details from logs", "security", "critical", 30, "i1"],
+] as const).map(([title, kind, priority, estimate_minutes, parent_id], index) => ({
+  id: "i" + (index + 3), key: "SHOP-" + (index + 3), title, project_id: "p1", body: "",
+  kind, priority, estimate_minutes, parent_id, state: "todo", branch: "main",
+  assignee_agent_id: null, pr_url: "", ...times,
+}));
+const issues: IssueRow[] = [...reviewIssues, ...subIssues];
 const decisions: DecisionRow[] = [{
   id: "d1", issue_id: "i1", run_id: null, status: "open", chosen: "", resolved_at: null, created_at: now,
   title: "Ready to ship the checkout update?", context: "Avery verified the address form and order summary on mobile.",

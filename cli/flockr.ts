@@ -564,12 +564,16 @@ async function request(
     }
   }
   if (!res.ok) {
-    const detail =
-      typeof parsed === "object" && parsed !== null && "detail" in parsed
-        ? String((parsed as { detail: unknown }).detail)
-        : typeof parsed === "string"
-          ? parsed
-          : JSON.stringify(parsed);
+    const problem = (typeof parsed === "object" && parsed !== null ? parsed : {}) as {
+      detail?: unknown;
+      errors?: Array<{ location?: string; message?: string; value?: unknown }>;
+    };
+    const reasons = (problem.errors ?? []).map((e) => `${e.location}: ${e.message} (got ${JSON.stringify(e.value)})`);
+    const detail = problem.detail
+      ? [String(problem.detail), ...reasons].join("; ")
+      : typeof parsed === "string"
+        ? parsed
+        : JSON.stringify(parsed);
     fail(`${method} ${path} -> ${res.status}: ${detail}`);
   }
   return parsed;
@@ -600,15 +604,79 @@ function printOutput(data: unknown, asJson: boolean, formatter?: (d: unknown) =>
 function formatTable(rows: string[][]): string {
   if (rows.length === 0) return "(empty)";
   const widths = rows[0]!.map((_, idx) =>
-    Math.max(...rows.map((r) => (r[idx] ?? "").length)),
+    Math.max(...rows.map((r) => Bun.stringWidth(r[idx] ?? ""))),
   );
   return rows
     .map((row) =>
       row
-        .map((cell, idx) => (idx === row.length - 1 ? cell : cell.padEnd(widths[idx]!)))
+        .map((cell, idx) => (idx === row.length - 1 ? cell : cell + " ".repeat(widths[idx]! - Bun.stringWidth(cell))))
         .join("  "),
     )
     .join("\n");
+}
+
+const ISSUE_COLOURS: Record<"priority" | "type", Record<string, string>> = {
+  priority: { critical: "31", high: "38;5;208", medium: "34", low: "90" },
+  type: { bug: "38;5;169", feature: "32", tech_debt: "38;5;136", performance: "38;5;98", security: "38;5;37" },
+};
+
+function issueTag(group: "priority" | "type", value: string): string {
+  const colour = ISSUE_COLOURS[group][value];
+  if (!colour || !process.stdout.isTTY || process.env["NO_COLOR"]) return value;
+  const dot = group === "priority" ? "\u25cf" : "\u25a0";
+  return `\u001b[${colour}m${dot}\u001b[0m ${value}`;
+}
+
+function hoursToMinutes(raw: string): number {
+  const minutes = Math.round(Number(raw) * 60);
+  if (!raw.trim() || !Number.isFinite(minutes) || minutes <= 0) {
+    fail(`--estimate must be a number of hours above 0, such as 1.5 (got "${raw}")`);
+  }
+  return minutes;
+}
+
+function formatHours(minutes: number): string {
+  return `${Number((minutes / 60).toFixed(2))}h`;
+}
+
+function issueFields(flags: ParsedArgs["flags"]): Record<string, unknown> {
+  for (const name of ["priority", "type", "kind", "estimate", "parent"]) {
+    if (flags[name] === true) fail(`--${name} needs a value`);
+  }
+  const fields: Record<string, unknown> = {};
+  const priority = strFlag(flags, "priority");
+  if (priority !== undefined) fields.priority = priority;
+  const kind = strFlag(flags, "type") ?? strFlag(flags, "kind");
+  if (kind !== undefined) fields.kind = kind;
+  const estimate = strFlag(flags, "estimate");
+  if (estimate !== undefined) fields.estimate_minutes = estimate === "none" ? null : hoursToMinutes(estimate);
+  const parent = strFlag(flags, "parent");
+  if (parent !== undefined) fields.parent = parent === "none" ? null : parent;
+  return fields;
+}
+
+function issueKeyCell(issue: Record<string, unknown>, depth: number): string {
+  const orphan = depth === 0 && issue.parent_key ? ` (under ${String(issue.parent_key)})` : "";
+  return `${"  ".repeat(depth)}${String(issue.key ?? "")}${orphan}`;
+}
+
+function issueTree(items: Array<Record<string, unknown>>): Array<{ issue: Record<string, unknown>; depth: number }> {
+  const listed = new Set(items.map((i) => String(i.id)));
+  const children = new Map<string, Array<Record<string, unknown>>>();
+  for (const issue of items) {
+    const parent = listed.has(String(issue.parent_id)) ? String(issue.parent_id) : "";
+    children.set(parent, [...(children.get(parent) ?? []), issue]);
+  }
+  const walk = (parent: string, depth: number): Array<{ issue: Record<string, unknown>; depth: number }> =>
+    (children.get(parent) ?? []).flatMap((issue) => [{ issue, depth }, ...walk(String(issue.id), depth + 1)]);
+  return walk("", 0);
+}
+
+function issueEstimate(issue: Record<string, unknown>): string {
+  const own = Number(issue.estimate_minutes ?? 0);
+  const total = Number(issue.total_estimate_minutes ?? 0);
+  if (total > own) return `${own ? formatHours(own) : "0h"} own, ${formatHours(total)} total`;
+  return own ? formatHours(own) : "";
 }
 
 function printHelp(): void {
@@ -617,8 +685,10 @@ function printHelp(): void {
 Usage:
   flockr projects [list]
   flockr projects create --key <KEY> --name <NAME> [--repo <owner/repo>]
-  flockr issues [list] [--project <id|key>] [--state <state>]
-  flockr issues create --project <id|key> --key <KEY> --title <TITLE> [--body <TEXT>] [--kind <KIND>] [--priority <PRIORITY>] [--branch <BRANCH>]
+  flockr issues [list] [--project <id|key>] [--state <state>] [--priority <P>] [--type <T>] [--parent <id|key|none>] [--limit <N>]
+  flockr issues create --project <id|key> --key <KEY> --title <TITLE> [--body <TEXT>] [--type <T>] [--priority <P>] [--estimate <hours>] [--parent <id|key>] [--branch <BRANCH>]
+  flockr issues update <id|key> [--priority <P>] [--type <T>] [--estimate <hours|none>] [--parent <id|key|none>] [--state <state>] [--pr-url <URL>]
+      priority: critical|high|medium|low   type: bug|feature|tech_debt|performance|security
   flockr issues state <id|key> <state> [--pr-url <URL>]
   flockr issues done <id|key> [--pr-url <URL>]
   flockr issues comments <issue-id>
@@ -726,28 +796,34 @@ async function main(): Promise<void> {
 
     case "issues": {
       if (sub === "list") {
-        const res = (await request(base, "GET", "/api/v1/issues")) as {
-          issues?: Array<Record<string, unknown>>;
-        };
-        let items = res.issues ?? [];
+        const query = new URLSearchParams();
+        const { priority, kind, parent } = issueFields(flags) as Record<string, string | null | undefined>;
+        if (priority) query.set("priority", priority);
+        if (kind) query.set("kind", kind);
+        if (parent !== undefined) query.set("parent", parent ?? "none");
         const proj = strFlag(flags, "project");
-        if (proj) {
-          const projId = await resolveProjectId(base, proj);
-          items = items.filter((i) => i.project_id === projId);
-        }
+        if (proj) query.set("project", await resolveProjectId(base, proj));
         const state = strFlag(flags, "state") ?? strFlag(flags, "status");
-        if (state) {
-          items = items.filter(
-            (i) => String(i.state ?? "").toLowerCase() === state.toLowerCase(),
-          );
+        if (state) query.set("state", state.toLowerCase());
+        const limit = strFlag(flags, "limit");
+        if (limit) query.set("limit", limit);
+        const res = (await request(base, "GET", `/api/v1/issues${query.size ? `?${query}` : ""}`)) as {
+          issues?: Array<Record<string, unknown>>;
+          truncated?: boolean;
+        };
+        const items = res.issues ?? [];
+        if (res.truncated) {
+          process.stderr.write(`warning: result truncated, showing only the ${items.length} most recently updated matching issues. Narrow the filters or raise --limit (max 10000).\n`);
         }
-        printOutput({ issues: items }, asJson, () =>
+        printOutput({ issues: items, truncated: res.truncated ?? false }, asJson, () =>
           formatTable([
-            ["KEY", "STATE", "PRIORITY", "TITLE", "ID"],
-            ...items.map((i) => [
-              String(i.key ?? ""),
+            ["KEY", "STATE", "PRIORITY", "TYPE", "ESTIMATE", "TITLE", "ID"],
+            ...issueTree(items).map(({ issue: i, depth }) => [
+              issueKeyCell(i, depth),
               String(i.state ?? ""),
-              String(i.priority ?? ""),
+              issueTag("priority", String(i.priority ?? "")),
+              issueTag("type", String(i.kind ?? "")),
+              issueEstimate(i),
               String(i.title ?? ""),
               String(i.id ?? ""),
             ]),
@@ -765,11 +841,21 @@ async function main(): Promise<void> {
           key,
           title,
           body: strFlag(flags, "body") ?? "",
-          kind: strFlag(flags, "kind") ?? "task",
-          priority: strFlag(flags, "priority") ?? "medium",
           branch: strFlag(flags, "branch") ?? "",
+          ...Object.fromEntries(Object.entries(issueFields(flags)).filter(([, value]) => value !== null)),
         };
         const res = await request(base, "POST", "/api/v1/issues", payload);
+        printOutput(res, asJson);
+        return;
+      }
+      if (sub === "update") {
+        const id = requireArg(rest[0], "id-or-key");
+        const payload = issueFields(flags);
+        const state = strFlag(flags, "state");
+        if (state) payload.state = state;
+        const prUrl = strFlag(flags, "pr-url");
+        if (prUrl) payload.pr_url = prUrl;
+        const res = await request(base, "PATCH", `/api/v1/issues/${encodeURIComponent(id)}`, payload);
         printOutput(res, asJson);
         return;
       }

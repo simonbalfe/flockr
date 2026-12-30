@@ -9,21 +9,47 @@ VALUES ($1, $2, $3, $4)
 RETURNING id, key, name, repo_ref, created_at;
 
 -- name: ListIssues :many
-SELECT id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at
+WITH RECURSIVE subtree AS (
+  SELECT r.id AS root_id, r.id, r.estimate_minutes FROM work.issues r
+  UNION ALL
+  SELECT s.root_id, c.id, c.estimate_minutes FROM subtree s JOIN work.issues c ON c.parent_id = s.id
+), totals AS (
+  SELECT root_id, SUM(estimate_minutes) AS total FROM subtree GROUP BY root_id
+)
+SELECT i.id, i.key, i.project_id, i.title, i.body, i.kind, i.state, i.priority, i.branch, i.assignee_agent_id, i.pr_url, i.created_at, i.updated_at, i.estimate_minutes, i.parent_id, p.key AS parent_key, COALESCE(t.total, 0)::bigint AS total_estimate_minutes
+FROM work.issues i
+JOIN totals t ON t.root_id = i.id
+LEFT JOIN work.issues p ON p.id = i.parent_id
+WHERE (sqlc.narg('project_id')::uuid IS NULL OR i.project_id = sqlc.narg('project_id')::uuid)
+  AND (sqlc.narg('state')::text IS NULL OR i.state = sqlc.narg('state')::text)
+  AND (NOT sqlc.arg('top_level')::boolean OR i.parent_id IS NULL)
+  AND (sqlc.narg('priority')::text IS NULL OR i.priority = sqlc.narg('priority')::text)
+  AND (sqlc.narg('kind')::text IS NULL OR i.kind = sqlc.narg('kind')::text)
+  AND (sqlc.narg('parent_id')::uuid IS NULL OR i.parent_id = sqlc.narg('parent_id')::uuid)
+ORDER BY i.updated_at DESC
+LIMIT sqlc.arg('row_limit')::integer;
+
+-- name: GetIssue :one
+SELECT id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id
 FROM work.issues
-ORDER BY updated_at DESC
-LIMIT 200;
+WHERE key = sqlc.arg('id_or_key')::text OR id::text = sqlc.arg('id_or_key')::text;
 
 -- name: CreateIssue :one
-INSERT INTO work.issues (id, key, project_id, title, body, kind, state, priority, branch)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at;
+INSERT INTO work.issues (id, key, project_id, title, body, kind, state, priority, branch, estimate_minutes, parent_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id;
 
--- name: UpdateIssueState :one
+-- name: UpdateIssue :one
 UPDATE work.issues
-SET state = $2, pr_url = COALESCE(NULLIF($3::text, ''), pr_url), updated_at = NOW()
-WHERE key = $1 OR id::text = $1
-RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at;
+SET state = COALESCE(sqlc.narg('state')::text, state),
+  pr_url = COALESCE(NULLIF(sqlc.narg('pr_url')::text, ''), pr_url),
+  priority = COALESCE(sqlc.narg('priority')::text, priority),
+  kind = COALESCE(sqlc.narg('kind')::text, kind),
+  estimate_minutes = CASE WHEN sqlc.arg('set_estimate')::boolean THEN sqlc.narg('estimate_minutes')::integer ELSE estimate_minutes END,
+  parent_id = CASE WHEN sqlc.arg('set_parent')::boolean THEN sqlc.narg('parent_id')::uuid ELSE parent_id END,
+  updated_at = NOW()
+WHERE key = sqlc.arg('id_or_key')::text OR id::text = sqlc.arg('id_or_key')::text
+RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id;
 
 -- name: ListIssueComments :many
 SELECT id, issue_id, author, body, mentions, created_at

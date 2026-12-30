@@ -30,6 +30,7 @@ Set `POSTGRES_PASSWORD` in `.env` first, then open http://127.0.0.1:8788.
 - **Swarm Boards (`actors.boards`):** Flat, numbered `@mention` channels (`#1`, `#2`, `#3`) where a `@coordinator` spawns workers and a verifier that wake transactionally via `actors.runs` and sleep at zero cost when idle.
 - **Live sync (`ElectricSQL` + `TanStack DB`):** Postgres logical replication (`wal_level=logical`) streams row changes through `/api/v1/shapes` directly into reactive browser collections (`useLiveQuery`) with zero polling. `/api/v1/events` SSE handles ephemeral token streaming.
 - **Work tracking (`work.*`):** Linear-style projects, issues, comments, and a unified `work.decisions` approval inbox.
+- **Issue fields:** priority (`critical`, `high`, `medium`, `low`), type (`kind` in the API: `bug`, `feature`, `tech_debt`, `performance`, `security`), an estimate in minutes (entered in hours in the app and CLI) and a parent issue in the same project. Parents show their own and total time.
 - **Zero-credential sandboxes (`pkg/sandbox`):** Per-agent `sbx` Firecracker microVMs (or local Docker) that auto-clone the selected repo and branch (`owner/repo@branch`).
 - **Shared docs, skills, and MCP gateway (`core.*`):** Markdown docs and skills in Postgres, plus repo browsing and branch listing (`git.*`).
 - **Built-in OpenTelemetry tracing:** Nested `gen_ai.*` spans in `actors.spans` with a waterfall inspector.
@@ -133,6 +134,11 @@ export FLOCKR_DEPLOY_HOST=my-server
 
 - `web`, `go` and `all` swap files under the running container. Use `image` when `Dockerfile` or `compose.yaml` changed.
 - `image` builds beside the running server, stops it, gives `flockr` its data and credential files, then starts the new container. `rollback` returns to the version before the last `image` deploy. Database migrations stay.
+- After a `rollback` of the issue fields release, the old code creates issues with type `task`, which the database now refuses. Run this once in the deploy folder on the server to drop the type and priority checks:
+
+  ```bash
+  docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER TABLE work.issues DROP CONSTRAINT IF EXISTS issues_kind_check, DROP CONSTRAINT IF EXISTS issues_priority_check;"'
+  ```
 - A deploy builds from the working folder, so commit or put aside unfinished work first.
 - A run in progress is cancelled by any deploy and is not resumed. Send the message again.
 - The files go to `/opt/flockr`, or `FLOCKR_DEPLOY_DIR`. Put `.env` there first.

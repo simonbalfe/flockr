@@ -94,6 +94,8 @@ export type IssueRow = {
   branch: string;
   assignee_agent_id: string | null;
   pr_url: string;
+  estimate_minutes: number | null;
+  parent_id: string | null;
   created_at: string;
   updated_at: string;
 };

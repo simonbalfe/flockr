@@ -239,6 +239,8 @@ type WorkIssue struct {
 	PrUrl           string    `json:"pr_url"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+	EstimateMinutes *int32    `json:"estimate_minutes"`
+	ParentID        *string   `json:"parent_id"`
 }
 
 type WorkProject struct {

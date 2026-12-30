@@ -1653,8 +1653,18 @@ func flockrToolSpecs() []llm.ToolSpec {
 			Type: "function",
 			Function: llm.ToolSpecFunc{
 				Name:        "issue_list",
-				Description: "List open issues in Flockr.",
-				Parameters:  map[string]any{"type": "object", "properties": map[string]any{}},
+				Description: "List open issues in Flockr with priority, type (kind), own and total estimate in minutes and parent. Create or change issues through the flockr API (POST /api/v1/issues, PATCH /api/v1/issues/{id}).",
+				Parameters: map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"project":  map[string]any{"type": "string", "description": "Project id or key"},
+						"state":    map[string]any{"type": "string", "enum": issueStates},
+						"limit":    map[string]any{"type": "integer", "description": "Most issues to return, default 1000"},
+						"priority": map[string]any{"type": "string", "enum": issuePriorities},
+						"kind":     map[string]any{"type": "string", "enum": issueKinds, "description": "Issue type"},
+						"parent":   map[string]any{"type": "string", "description": "Only direct sub-issues of this issue id or key, or none for top-level issues"},
+					},
+				},
 			},
 		},
 	}
@@ -2647,18 +2657,12 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		return fmt.Sprintf("created Decision Inbox item %s: %s", dec.ID, dec.Title), nil
 
 	case "issue_list":
-		items, err := s.PG.ListIssues(ctx)
+		limit, _ := args["limit"].(float64)
+		items, truncated, err := s.listIssues(ctx, issueFilter{Project: strArg("project"), State: strArg("state"), Priority: strArg("priority"), Kind: strArg("kind"), Parent: strArg("parent"), Limit: int(limit)})
 		if err != nil {
 			return "", err
 		}
-		if len(items) == 0 {
-			return "no issues", nil
-		}
-		var out []string
-		for _, i := range items {
-			out = append(out, fmt.Sprintf("%s [%s] %s", i.Key, i.State, i.Title))
-		}
-		return strings.Join(out, "\n"), nil
+		return formatIssueLines(items, truncated), nil
 
 	case "board_post":
 		bs := s.getBoardStore()

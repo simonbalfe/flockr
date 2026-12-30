@@ -13,7 +13,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/simonbalfe/flockr/internal/traces"
 	"github.com/simonbalfe/flockr/pkg/codemode"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
@@ -42,19 +41,31 @@ type ProjectResponse struct {
 
 type IssuesResponse struct {
 	Body struct {
-		Issues []sqlcgen.WorkIssue `json:"issues"`
+		Issues    []sqlcgen.ListIssuesRow `json:"issues"`
+		Truncated bool                    `json:"truncated" doc:"True when more issues match than the limit returned"`
 	}
+}
+
+type ListIssuesInput struct {
+	Project  string `query:"project" doc:"Project id or key"`
+	State    string `query:"state" enum:"todo,in_progress,in_review,done,cancelled"`
+	Limit    int    `query:"limit" default:"1000" minimum:"1" maximum:"10000"`
+	Priority string `query:"priority" enum:"critical,high,medium,low"`
+	Kind     string `query:"kind" enum:"bug,feature,tech_debt,performance,security"`
+	Parent   string `query:"parent" doc:"Only direct sub-issues of this issue id or key, or none for top-level issues"`
 }
 
 type CreateIssueInput struct {
 	Body struct {
-		Key       string `json:"key" minLength:"1"`
-		ProjectID string `json:"project_id" minLength:"1"`
-		Title     string `json:"title" minLength:"1"`
-		Body      string `json:"body,omitempty"`
-		Kind      string `json:"kind,omitempty" default:"task"`
-		Priority  string `json:"priority,omitempty" default:"medium"`
-		Branch    string `json:"branch,omitempty"`
+		Key             string `json:"key" minLength:"1"`
+		ProjectID       string `json:"project_id" minLength:"1"`
+		Title           string `json:"title" minLength:"1"`
+		Body            string `json:"body,omitempty"`
+		Kind            string `json:"kind,omitempty" default:"feature" enum:"bug,feature,tech_debt,performance,security"`
+		Priority        string `json:"priority,omitempty" default:"medium" enum:"critical,high,medium,low"`
+		Branch          string `json:"branch,omitempty"`
+		EstimateMinutes *int32 `json:"estimate_minutes,omitempty" minimum:"1" doc:"Own estimate in minutes"`
+		Parent          string `json:"parent,omitempty" doc:"Parent issue id or key"`
 	}
 }
 
@@ -65,17 +76,12 @@ type IssueResponse struct {
 type UpdateIssueInput struct {
 	ID   string `path:"id"`
 	Body struct {
-		State string `json:"state" minLength:"1" enum:"todo,in_progress,in_review,done,cancelled"`
-		PrURL string `json:"pr_url,omitempty"`
-	}
-}
-
-func isValidIssueState(state string) bool {
-	switch state {
-	case "todo", "in_progress", "in_review", "done", "cancelled":
-		return true
-	default:
-		return false
+		State           *string           `json:"state,omitempty" enum:"todo,in_progress,in_review,done,cancelled"`
+		PrURL           string            `json:"pr_url,omitempty"`
+		Priority        *string           `json:"priority,omitempty" enum:"critical,high,medium,low"`
+		Kind            *string           `json:"kind,omitempty" enum:"bug,feature,tech_debt,performance,security"`
+		EstimateMinutes clearableEstimate `json:"estimate_minutes,omitempty"`
+		Parent          clearableParent   `json:"parent,omitempty"`
 	}
 }
 
@@ -754,16 +760,17 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		return out, nil
 	})
 
-	huma.Get(api, "/api/v1/issues", func(ctx context.Context, _ *struct{}) (*IssuesResponse, error) {
+	huma.Get(api, "/api/v1/issues", func(ctx context.Context, in *ListIssuesInput) (*IssuesResponse, error) {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		items, err := s.PG.ListIssues(ctx)
+		items, truncated, err := s.listIssues(ctx, issueFilter{Project: in.Project, State: in.State, Priority: in.Priority, Kind: in.Kind, Parent: in.Parent, Limit: in.Limit})
 		if err != nil {
-			return nil, huma.Error500InternalServerError(err.Error())
+			return nil, err
 		}
 		out := &IssuesResponse{}
 		out.Body.Issues = items
+		out.Body.Truncated = truncated
 		return out, nil
 	})
 
@@ -771,24 +778,22 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		kind := in.Body.Kind
-		if kind == "" {
-			kind = "task"
-		}
-		prio := in.Body.Priority
-		if prio == "" {
-			prio = "medium"
+		parentID, err := s.resolveParentIssue(ctx, in.Body.Parent)
+		if err != nil {
+			return nil, err
 		}
 		item, err := s.PG.CreateIssue(ctx, sqlcgen.CreateIssueParams{
-			ID:        uuid.NewString(),
-			Key:       in.Body.Key,
-			ProjectID: in.Body.ProjectID,
-			Title:     in.Body.Title,
-			Body:      in.Body.Body,
-			Kind:      kind,
-			State:     "todo",
-			Priority:  prio,
-			Branch:    in.Body.Branch,
+			ID:              uuid.NewString(),
+			Key:             in.Body.Key,
+			ProjectID:       in.Body.ProjectID,
+			Title:           in.Body.Title,
+			Body:            in.Body.Body,
+			Kind:            in.Body.Kind,
+			State:           "todo",
+			Priority:        in.Body.Priority,
+			Branch:          in.Body.Branch,
+			EstimateMinutes: in.Body.EstimateMinutes,
+			ParentID:        parentID,
 		})
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
@@ -800,24 +805,35 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		state := strings.ToLower(strings.TrimSpace(in.Body.State))
-		if !isValidIssueState(state) {
-			return nil, huma.Error400BadRequest("invalid issue state")
-		}
 		idOrKey := strings.TrimSpace(in.ID)
 		if idOrKey == "" {
 			return nil, huma.Error400BadRequest("missing issue id or key")
 		}
-		item, err := s.PG.UpdateIssueState(ctx, sqlcgen.UpdateIssueStateParams{
-			Key:     idOrKey,
-			State:   state,
-			Column3: strings.TrimSpace(in.Body.PrURL),
-		})
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, huma.Error404NotFound("issue not found")
+		body := in.Body
+		prURL := strings.TrimSpace(body.PrURL)
+		if body.State == nil && prURL == "" && body.Priority == nil && body.Kind == nil && !body.EstimateMinutes.Set && !body.Parent.Set {
+			return nil, huma.Error400BadRequest("nothing to update")
+		}
+		params := sqlcgen.UpdateIssueParams{
+			IDOrKey:         idOrKey,
+			State:           body.State,
+			PrUrl:           &prURL,
+			Priority:        body.Priority,
+			Kind:            body.Kind,
+			SetEstimate:     body.EstimateMinutes.Set,
+			EstimateMinutes: body.EstimateMinutes.Value,
+			SetParent:       body.Parent.Set,
+		}
+		if body.Parent.Value != nil {
+			parentID, err := s.resolveParentIssue(ctx, *body.Parent.Value)
+			if err != nil {
+				return nil, err
 			}
-			return nil, huma.Error500InternalServerError(err.Error())
+			params.ParentID = parentID
+		}
+		item, err := s.PG.UpdateIssue(ctx, params)
+		if err != nil {
+			return nil, issueWriteError(err)
 		}
 		return &IssueResponse{Body: item}, nil
 	})

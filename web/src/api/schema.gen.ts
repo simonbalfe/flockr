@@ -1216,11 +1216,24 @@ export interface components {
             readonly $schema?: string;
             body?: string;
             branch?: string;
+            /**
+             * Format: int32
+             * @description Own estimate in minutes
+             */
+            estimate_minutes?: number;
             key: string;
-            /** @default task */
-            kind: string;
-            /** @default medium */
-            priority: string;
+            /**
+             * @default feature
+             * @enum {string}
+             */
+            kind: "bug" | "feature" | "tech_debt" | "performance" | "security";
+            /** @description Parent issue id or key */
+            parent?: string;
+            /**
+             * @default medium
+             * @enum {string}
+             */
+            priority: "critical" | "high" | "medium" | "low";
             project_id: string;
             title: string;
         };
@@ -1477,7 +1490,32 @@ export interface components {
              * @example https://example.com/schemas/IssuesResponseBody.json
              */
             readonly $schema?: string;
-            issues: components["schemas"]["WorkIssue"][] | null;
+            issues: components["schemas"]["ListIssuesRow"][] | null;
+            /** @description True when more issues match than the limit returned */
+            truncated: boolean;
+        };
+        ListIssuesRow: {
+            assignee_agent_id: string | null;
+            body: string;
+            branch: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            estimate_minutes: number | null;
+            id: string;
+            key: string;
+            kind: string;
+            parent_id: string | null;
+            parent_key: string | null;
+            pr_url: string;
+            priority: string;
+            project_id: string;
+            state: string;
+            title: string;
+            /** Format: int64 */
+            total_estimate_minutes: number;
+            /** Format: date-time */
+            updated_at: string;
         };
         ListSkillGroupProjectsRow: {
             group_id: string;
@@ -1849,9 +1887,20 @@ export interface components {
              * @example https://example.com/schemas/UpdateIssueInputBody.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int32
+             * @description Own estimate in minutes. Omit to keep it, null to clear it.
+             */
+            estimate_minutes?: number | null;
+            /** @enum {string} */
+            kind?: "bug" | "feature" | "tech_debt" | "performance" | "security";
+            /** @description Parent issue id or key. Omit to keep it, null to clear it. */
+            parent?: string | null;
             pr_url?: string;
             /** @enum {string} */
-            state: "todo" | "in_progress" | "in_review" | "done" | "cancelled";
+            priority?: "critical" | "high" | "medium" | "low";
+            /** @enum {string} */
+            state?: "todo" | "in_progress" | "in_review" | "done" | "cancelled";
         };
         UpsertDocInputBody: {
             /**
@@ -1963,9 +2012,12 @@ export interface components {
             branch: string;
             /** Format: date-time */
             created_at: string;
+            /** Format: int32 */
+            estimate_minutes: number | null;
             id: string;
             key: string;
             kind: string;
+            parent_id: string | null;
             pr_url: string;
             priority: string;
             project_id: string;
@@ -3049,7 +3101,16 @@ export interface operations {
     };
     "get-api-v1-issues": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Project id or key */
+                project?: string;
+                state?: "todo" | "in_progress" | "in_review" | "done" | "cancelled";
+                limit?: number;
+                priority?: "critical" | "high" | "medium" | "low";
+                kind?: "bug" | "feature" | "tech_debt" | "performance" | "security";
+                /** @description Only direct sub-issues of this issue id or key, or none for top-level issues */
+                parent?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
