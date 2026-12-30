@@ -173,6 +173,14 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 		case "subscriptions/listen":
 			s.serveMCPSubscription(w, r, req.ID, req.Params)
 			return
+		case "events/list", "events/poll", "events/stream":
+			result, err := s.serveMCPEvents(w, r, req.Method, req.ID, req.Params)
+			if err != nil {
+				failWith(http.StatusOK, asMCPError(err))
+			} else if result != nil {
+				reply(result)
+			}
+			return
 		case "tools/list", "tools/call":
 		default:
 			failWith(http.StatusNotFound, &mcpError{Code: -32601, Message: "method not found: " + req.Method})

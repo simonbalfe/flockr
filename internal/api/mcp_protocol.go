@@ -76,7 +76,7 @@ func mcpRequestEra(r *http.Request, method string, params json.RawMessage) (bool
 	}
 	want := map[string]string{"MCP-Protocol-Version": version, "Mcp-Method": method}
 	switch method {
-	case "tools/call", "prompts/get":
+	case "tools/call", "prompts/get", "events/poll", "events/stream":
 		want["Mcp-Name"] = in.Name
 	case "resources/read":
 		want["Mcp-Name"] = in.URI
@@ -123,7 +123,7 @@ func mcpDiscoverResult(instructions string) map[string]any {
 			"tools":      map[string]any{},
 			"prompts":    map[string]any{"listChanged": true},
 			"resources":  map[string]any{"listChanged": true, "subscribe": true},
-			"extensions": map[string]any{mcpSkillsExtension: map[string]any{}},
+			"extensions": map[string]any{mcpSkillsExtension: map[string]any{}, mcpEventsExtension: map[string]any{}},
 		},
 		"instructions": instructions,
 	}
