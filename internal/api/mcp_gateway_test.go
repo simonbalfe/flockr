@@ -143,8 +143,8 @@ func TestMCPGatewayAuthAndTools(t *testing.T) {
 		t.Fatalf("expected 200 on tools/list, got %d", code)
 	}
 	toolsList := listRes["result"].(map[string]any)["tools"].([]any)
-	if len(toolsList) != 4 {
-		t.Fatalf("expected 4 gateway tools, got %d", len(toolsList))
+	if len(toolsList) != 6 {
+		t.Fatalf("expected 6 gateway tools, got %d", len(toolsList))
 	}
 
 	code, searchRes := postMCP(t, h, "secret-mcp-tok", map[string]any{

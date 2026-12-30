@@ -55,6 +55,21 @@ One connection to `/mcp` serves the connectors and every Flockr skill, read live
 - **Locked:** skills cannot be written. A project forks one with `flockr skills fork`, and a change or a new skill is sent with `flockr skills push` and published only when approved on the Skills screen. See [docs/skill-forks-design.md](docs/skill-forks-design.md). The command needs `go build -o ~/.local/bin/flockr-skills ./cmd/flockr`.
 - **Sign-in:** a bearer token when `FLOCKR_MCP_TOKEN` is set.
 
+## Questions over MCP
+
+Any agent connected to `/mcp`, such as Claude Code in a terminal, can ask you a question in the Decision Inbox and get your choice back by itself.
+
+| Tool | Does |
+|---|---|
+| `decision_ask` | Takes `title`, `context` and `options`, files the question and returns its id |
+| `decision_answer` | Takes the `id` and stays open until you choose. Returns `resolved` with the option and time, or `open` at the time limit, to call again. `wait_seconds: 0` only looks |
+
+- **Time limit:** 24 hours for a client that sends a [progress token](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/progress), kept alive by a progress update every 30 seconds. 50 seconds for any other client.
+- **Claude Code** moves the call to the background after two minutes and starts working again when it ends. It drops a call after five minutes without progress. See [its time limits](https://code.claude.com/docs/en/mcp).
+- **Restarts and dropped connections** end the call, not the question. The agent calls again with the same id.
+- **The inbox does not record who chose**, so agents are told to confirm a delete, a payment or a message to people with you directly.
+- `GET /api/v1/decisions/{id}` and `flockr decisions show <id>` read one decision, open or resolved.
+
 ## Model providers
 
 | Agent provider | How inference runs | Sign-in |

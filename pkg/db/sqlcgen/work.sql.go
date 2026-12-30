@@ -170,6 +170,30 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (W
 	return i, err
 }
 
+const getDecision = `-- name: GetDecision :one
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at
+FROM work.decisions
+WHERE id = $1
+`
+
+func (q *Queries) GetDecision(ctx context.Context, id string) (WorkDecision, error) {
+	row := q.db.QueryRow(ctx, getDecision, id)
+	var i WorkDecision
+	err := row.Scan(
+		&i.ID,
+		&i.IssueID,
+		&i.RunID,
+		&i.Title,
+		&i.Context,
+		&i.Options,
+		&i.Chosen,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ResolvedAt,
+	)
+	return i, err
+}
+
 const getIssue = `-- name: GetIssue :one
 SELECT id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at, estimate_minutes, parent_id
 FROM work.issues

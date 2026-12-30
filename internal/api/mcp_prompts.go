@@ -122,7 +122,7 @@ func (c mcpSkillCatalog) instructions(filter mcpSkillFilter) string {
 		if len(groups) > 0 {
 			text += "\n\nSkill groups to search:" + strings.Join(mcpGroupLines(groups, groupLimit), "")
 		}
-		return text + "\n\n" + mcpForkSentence + "\n\n" + mcpSearchSentence
+		return text + "\n\n" + mcpDecisionSentence + "\n\n" + mcpForkSentence + "\n\n" + mcpSearchSentence
 	}
 	for _, limit := range mcpInstructionDescriptionLimits {
 		if text := compose(mcpSkillLines(skills, limit), others, mcpIndexDescription); len(text) <= mcpMaxInstructionsBytes {

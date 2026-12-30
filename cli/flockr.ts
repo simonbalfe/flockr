@@ -694,6 +694,7 @@ Usage:
   flockr issues comments <issue-id>
   flockr issues comment <issue-id> <body...> [--author <NAME>]
   flockr decisions [list]
+  flockr decisions show <decision-id>
   flockr decisions resolve <decision-id> <chosen>
   flockr agents [list]
   flockr agents create --name <NAME> [--repo <provider:owner/repo>] [--role <ROLE>] [--model <MODEL>] [--provider <PROVIDER>] [--sandbox lazy|always_on|none] [--lifecycle ephemeral|always_on]
@@ -912,6 +913,12 @@ async function main(): Promise<void> {
             ]),
           ]);
         });
+        return;
+      }
+      if (sub === "show") {
+        const id = requireArg(rest[0], "decision-id");
+        const res = await request(base, "GET", `/api/v1/decisions/${encodeURIComponent(id)}`);
+        printOutput(res, asJson);
         return;
       }
       if (sub === "resolve") {

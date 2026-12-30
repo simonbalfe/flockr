@@ -135,11 +135,12 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 	}
 
 	modern, eraErr := mcpRequestEra(r, req.Method, req.Params)
+	stream := newMCPToolStream(w, req.Params)
 	reply := func(result map[string]any) {
 		if modern {
 			result = finishMCPResult(result, req.Method)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		stream.finish(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      req.ID,
 			"result":  result,
@@ -203,7 +204,10 @@ func (s *Server) handleMCPGateway(w http.ResponseWriter, r *http.Request) {
 		if len(params.Arguments) == 0 {
 			params.Arguments = json.RawMessage(`{}`)
 		}
-		text, err := s.execMCPGatewayTool(r.Context(), parseMCPSkillFilter(r.URL.Query()), params.Name, params.Arguments)
+		text, err := s.execMCPGatewayTool(r.Context(), parseMCPSkillFilter(r.URL.Query()), params.Name, params.Arguments, stream)
+		if r.Context().Err() != nil {
+			return
+		}
 		if err != nil {
 			reply(map[string]any{
 				"content": []map[string]any{{"type": "text", "text": "Error: " + err.Error()}},
@@ -233,7 +237,7 @@ func (s *Server) mcpGatewayConnectorList(ctx context.Context) string {
 
 func (s *Server) mcpGatewayToolDefs(ctx context.Context) []map[string]any {
 	connList := s.mcpGatewayConnectorList(ctx)
-	return []map[string]any{
+	return append([]map[string]any{
 		{
 			"name":        "search",
 			"description": "Find connector methods with JavaScript or a keyword query. Pass code (async arrow function using codemode.search, codemode.describe, codemode.connectors) or query." + connList,
@@ -284,11 +288,17 @@ func (s *Server) mcpGatewayToolDefs(ctx context.Context) []map[string]any {
 				},
 			},
 		},
-	}
+	}, decisionToolDefs()...)
 }
 
-func (s *Server) execMCPGatewayTool(ctx context.Context, filter mcpSkillFilter, name string, rawArgs json.RawMessage) (string, error) {
+func (s *Server) execMCPGatewayTool(ctx context.Context, filter mcpSkillFilter, name string, rawArgs json.RawMessage, stream *mcpToolStream) (string, error) {
 	switch name {
+	case "decision_ask":
+		return s.execDecisionAsk(ctx, rawArgs)
+
+	case "decision_answer":
+		return s.execDecisionAnswer(ctx, rawArgs, stream)
+
 	case "search":
 		var in struct {
 			Code      string `json:"code"`

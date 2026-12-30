@@ -128,6 +128,10 @@ type DecisionResponse struct {
 	Body sqlcgen.WorkDecision
 }
 
+type GetDecisionInput struct {
+	ID string `path:"id"`
+}
+
 type ResolveDecisionInput struct {
 	ID   string `path:"id"`
 	Body struct {
@@ -889,29 +893,23 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		opts, _ := json.Marshal(in.Body.Options)
-		if len(opts) == 0 {
-			opts = []byte("[]")
-		}
-		var issueID, runID *string
-		if in.Body.IssueID != "" {
-			v := in.Body.IssueID
-			issueID = &v
-		}
-		if in.Body.RunID != "" {
-			v := in.Body.RunID
-			runID = &v
-		}
-		item, err := s.PG.CreateDecision(ctx, sqlcgen.CreateDecisionParams{
-			ID:      uuid.NewString(),
-			IssueID: issueID,
-			RunID:   runID,
-			Title:   in.Body.Title,
-			Context: in.Body.Context,
-			Options: opts,
-		})
+		item, err := s.createDecision(ctx, in.Body.IssueID, in.Body.RunID, in.Body.Title, in.Body.Context, in.Body.Options)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
+		}
+		return &DecisionResponse{Body: item}, nil
+	})
+
+	huma.Get(api, "/api/v1/decisions/{id}", func(ctx context.Context, in *GetDecisionInput) (*DecisionResponse, error) {
+		if s.PG == nil {
+			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
+		}
+		item, err := s.getDecision(ctx, in.ID)
+		if errors.Is(err, errDecisionNotFound) {
+			return nil, huma.Error404NotFound(err.Error())
+		}
+		if err != nil {
+			return nil, huma.Error500InternalServerError(err.Error())
 		}
 		return &DecisionResponse{Body: item}, nil
 	})
@@ -927,6 +925,7 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
+		s.emit("decisions")
 		if item.RunID != nil && *item.RunID != "" {
 			if origRun, rerr := s.PG.GetRun(ctx, *item.RunID); rerr == nil {
 				if ag, aerr := s.PG.GetAgent(ctx, origRun.AgentID); aerr == nil {

@@ -68,6 +68,11 @@ FROM work.decisions
 WHERE status = 'open'
 ORDER BY created_at DESC;
 
+-- name: GetDecision :one
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at
+FROM work.decisions
+WHERE id = $1;
+
 -- name: CreateDecision :one
 INSERT INTO work.decisions (id, issue_id, run_id, title, context, options)
 VALUES ($1, $2, $3, $4, $5, $6)
