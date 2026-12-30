@@ -341,7 +341,7 @@ func (q *Queries) ResolveDecision(ctx context.Context, arg ResolveDecisionParams
 const updateIssueState = `-- name: UpdateIssueState :one
 UPDATE work.issues
 SET state = $2, pr_url = COALESCE(NULLIF($3::text, ''), pr_url), updated_at = NOW()
-WHERE key = $1
+WHERE key = $1 OR id::text = $1
 RETURNING id, key, project_id, title, body, kind, state, priority, branch, assignee_agent_id, pr_url, created_at, updated_at
 `
 

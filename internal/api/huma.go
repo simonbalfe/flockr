@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/simonbalfe/flockr/internal/traces"
 	"github.com/simonbalfe/flockr/pkg/codemode"
 	"github.com/simonbalfe/flockr/pkg/db/sqlcgen"
@@ -59,6 +60,23 @@ type CreateIssueInput struct {
 
 type IssueResponse struct {
 	Body sqlcgen.WorkIssue
+}
+
+type UpdateIssueInput struct {
+	ID   string `path:"id"`
+	Body struct {
+		State string `json:"state" minLength:"1" enum:"todo,in_progress,in_review,done,cancelled"`
+		PrURL string `json:"pr_url,omitempty"`
+	}
+}
+
+func isValidIssueState(state string) bool {
+	switch state {
+	case "todo", "in_progress", "in_review", "done", "cancelled":
+		return true
+	default:
+		return false
+	}
 }
 
 type ListCommentsInput struct {
@@ -774,6 +792,32 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		})
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
+		}
+		return &IssueResponse{Body: item}, nil
+	})
+
+	huma.Patch(api, "/api/v1/issues/{id}", func(ctx context.Context, in *UpdateIssueInput) (*IssueResponse, error) {
+		if s.PG == nil {
+			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
+		}
+		state := strings.ToLower(strings.TrimSpace(in.Body.State))
+		if !isValidIssueState(state) {
+			return nil, huma.Error400BadRequest("invalid issue state")
+		}
+		idOrKey := strings.TrimSpace(in.ID)
+		if idOrKey == "" {
+			return nil, huma.Error400BadRequest("missing issue id or key")
+		}
+		item, err := s.PG.UpdateIssueState(ctx, sqlcgen.UpdateIssueStateParams{
+			Key:     idOrKey,
+			State:   state,
+			Column3: strings.TrimSpace(in.Body.PrURL),
+		})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, huma.Error404NotFound("issue not found")
+			}
+			return nil, huma.Error500InternalServerError(err.Error())
 		}
 		return &IssueResponse{Body: item}, nil
 	})

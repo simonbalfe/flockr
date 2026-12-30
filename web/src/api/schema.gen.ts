@@ -455,6 +455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch API v1 issues by ID */
+        patch: operations["patch-api-v1-issues-by-id"];
+        trace?: never;
+    };
     "/api/v1/issues/{id}/comments": {
         parameters: {
             query?: never;
@@ -1825,6 +1842,17 @@ export interface components {
             model?: string;
             provider?: string;
         };
+        UpdateIssueInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateIssueInputBody.json
+             */
+            readonly $schema?: string;
+            pr_url?: string;
+            /** @enum {string} */
+            state: "todo" | "in_progress" | "in_review" | "done" | "cancelled";
+        };
         UpsertDocInputBody: {
             /**
              * Format: uri
@@ -3058,6 +3086,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateIssueInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIssue"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "patch-api-v1-issues-by-id": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueInputBody"];
             };
         };
         responses: {

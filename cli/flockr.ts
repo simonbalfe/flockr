@@ -619,6 +619,8 @@ Usage:
   flockr projects create --key <KEY> --name <NAME> [--repo <owner/repo>]
   flockr issues [list] [--project <id|key>] [--state <state>]
   flockr issues create --project <id|key> --key <KEY> --title <TITLE> [--body <TEXT>] [--kind <KIND>] [--priority <PRIORITY>] [--branch <BRANCH>]
+  flockr issues state <id|key> <state> [--pr-url <URL>]
+  flockr issues done <id|key> [--pr-url <URL>]
   flockr issues comments <issue-id>
   flockr issues comment <issue-id> <body...> [--author <NAME>]
   flockr decisions [list]
@@ -768,6 +770,16 @@ async function main(): Promise<void> {
           branch: strFlag(flags, "branch") ?? "",
         };
         const res = await request(base, "POST", "/api/v1/issues", payload);
+        printOutput(res, asJson);
+        return;
+      }
+      if (sub === "state" || sub === "done") {
+        const id = requireArg(rest[0], "id-or-key");
+        const state = sub === "done" ? "done" : requireArg(rest[1], "state");
+        const payload: Record<string, unknown> = { state };
+        const prUrl = strFlag(flags, "pr-url");
+        if (prUrl) payload.pr_url = prUrl;
+        const res = await request(base, "PATCH", `/api/v1/issues/${encodeURIComponent(id)}`, payload);
         printOutput(res, asJson);
         return;
       }
