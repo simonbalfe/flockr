@@ -66,7 +66,7 @@ Any agent connected to `/mcp`, such as Claude Code in a terminal, can ask you a 
 
 - **Time limit:** 24 hours for a client that sends a [progress token](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/progress), kept alive by a progress update every 30 seconds. 50 seconds for any other client.
 - **Claude Code** moves the call to the background after two minutes and starts working again when it ends. It drops a call after five minutes without progress. See [its time limits](https://code.claude.com/docs/en/mcp).
-- **Restarts and dropped connections** end the call, not the question. The agent calls again with the same id.
+- **Restarts and dropped connections** end the call, not the question. The agent is told to wait a minute and call again with the same id.
 - **The inbox does not record who chose**, so agents are told to confirm a delete, a payment or a message to people with you directly.
 - `GET /api/v1/decisions/{id}` and `flockr decisions show <id>` read one decision, open or resolved.
 

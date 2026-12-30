@@ -31,7 +31,8 @@ const (
 	decisionAnswerDescription = "Get the person's answer to a question filed with decision_ask. By default this call stays open until they answer, which can take hours, and returns the moment they do. " +
 		"If your client moves long calls to the background, start it once and carry on with other work. " +
 		"Returns status resolved with the chosen option and the time, or status open when the time limit passes: call it again with the same id. " +
-		"If the call fails or the connection drops, the question is still there: call it again with the same id. " +
+		"If the call fails or the server is not connected, Flockr is probably restarting and the question is still there: do not ask it again and do not give up. " +
+		"Start a one minute timer in the background, call again with the same id when it ends, and repeat until you have the answer. " +
 		"Never resolve the question yourself. Before a delete, a payment or a message to people, still confirm with the person directly."
 )
 
