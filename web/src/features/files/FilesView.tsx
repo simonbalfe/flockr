@@ -29,23 +29,34 @@ export interface FilesViewProps {
   onFlash: (message: string) => void;
 }
 
+function apiErrorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === "object" && "detail" in error && typeof error.detail === "string" && error.detail) {
+    return error.detail;
+  }
+  return fallback;
+}
+
 interface NewFileModalProps {
   docs: CoreDoc[];
-  failed: boolean;
+  errorMessage: string;
   defaultGroupId: string;
   isPending: boolean;
   onClose: () => void;
   onCreate: (input: { path: string; group_id: string; body: string; message: string }) => void;
 }
 
-function NewFileModal({ docs, failed, defaultGroupId, isPending, onClose, onCreate }: NewFileModalProps) {
+function NewFileModal({ docs, errorMessage, defaultGroupId, isPending, onClose, onCreate }: NewFileModalProps) {
   const [newPath, setNewPath] = useState("");
   const path = newPath.trim().replace(/^\/+/, "");
-  const pathError = path.split("/").some((part) => !part || part === "." || part === "..")
+  const parts = path.split("/");
+  const isInvalidSkill = parts[0]?.toLowerCase() === "skills" && (parts.length < 4 || parts[0] !== "skills");
+  const pathError = parts.some((part) => !part || part === "." || part === "..")
     ? "Enter a path ending in a file name."
-    : docs.some((doc) => doc.path === path)
-      ? "This file already exists. Open it to edit or choose another name."
-      : "";
+    : isInvalidSkill
+      ? "Skill paths must be skills/<category>/<name>/<file>."
+      : docs.some((doc) => doc.path === path)
+        ? "This file already exists. Open it to edit or choose another name."
+        : "";
   const [newBody, setNewBody] = useState("# New Skill\n\n");
 
   return (
@@ -67,12 +78,12 @@ function NewFileModal({ docs, failed, defaultGroupId, isPending, onClose, onCrea
             aria-label="File path"
             value={newPath}
             onChange={(e) => setNewPath(e.target.value)}
-            placeholder="skills/my-skill/SKILL.md"
+            placeholder="skills/general/my-skill/SKILL.md"
             required
             className="rounded-md border border-zinc-300 px-3 py-2 font-mono text-xs focus:border-zinc-900 focus:outline-none"
           />
           {newPath && pathError && <p role="alert" className="text-xs text-red-700">{pathError}</p>}
-          {failed && <p role="alert" className="text-xs text-red-700">Could not create this file. Try again.</p>}
+          {errorMessage && <p role="alert" className="text-xs text-red-700">{errorMessage}</p>}
           <textarea
             aria-label="File contents"
             value={newBody}
@@ -183,7 +194,7 @@ export function FilesView({ docs, groups, initialPath, initialEdit = false, onSe
           message: input.message || "Edited in Flockr",
         },
       });
-      if (error || !data) throw new Error("Failed to save document");
+      if (error || !data) throw new Error(apiErrorMessage(error, "Failed to save document"));
       return data;
     },
     onSuccess: (doc) => {
@@ -383,7 +394,7 @@ export function FilesView({ docs, groups, initialPath, initialEdit = false, onSe
                     onChange={(e) => updateDraft(e.target.value, revMsg)}
                     className="min-h-0 flex-1 resize-none border-0 px-[var(--workspace-gutter)] py-4 font-mono text-sm leading-relaxed text-zinc-900"
                   />
-                  {saveDocMut.isError && <p role="alert" className="px-4 py-2 text-xs text-red-700">Save failed. Your draft is here. Try saving again.</p>}
+                  {saveDocMut.isError && <p role="alert" className="px-4 py-2 text-xs text-red-700">{saveDocMut.error.message || "Save failed. Your draft is here. Try saving again."}</p>}
                   <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-zinc-200 bg-zinc-50 px-6 py-2.5">
                     <input
                       value={revMsg}
@@ -428,7 +439,7 @@ export function FilesView({ docs, groups, initialPath, initialEdit = false, onSe
       {newFileOpen && (
         <NewFileModal
           docs={docs}
-          failed={saveDocMut.isError}
+          errorMessage={saveDocMut.isError ? saveDocMut.error.message || "Could not create this file. Try again." : ""}
           defaultGroupId={activeGroup === "all" ? "global" : activeGroup}
           isPending={saveDocMut.isPending}
           onClose={() => setNewFileOpen(false)}

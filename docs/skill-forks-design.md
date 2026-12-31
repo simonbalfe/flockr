@@ -1,6 +1,16 @@
-# Locked skills, project forks and suggestions
+# Versioned skills, project forks and suggestions
 
-## Flow
+## Direct versioned writes
+
+Every write to `skills/<category>/<name>/<file>` creates a new version (`v1`, `v2`, `v3`, ...) and appends a row to `core.doc_revisions` while keeping all earlier versions intact.
+
+- Web UI: create a skill from **Skills -> New skill**, edit any skill file from **Skills -> Edit** (opens Files in edit mode), and restore any prior version from **Skills -> History** (non-destructive: saves the chosen version's text as `v(N+1)`).
+- API: `POST /api/v1/docs` creates or bumps a skill version, and `POST /api/v1/docs/revert` saves an older revision as `v(N+1)`. Paths under `skills/` must have at least 4 clean segments (`skills/<category>/<name>/<file>`) with lowercase `skills`; invalid paths return `400`.
+- In-app agents: `docs_write` writes directly to `skills/<category>/<name>/...` and emits a `docs` SSE update so the Web UI refreshes live.
+- Atomic side-file bump: inside one transaction protected by `pg_advisory_xact_lock(hashtext('flockr.skills'))`, writing a side file under `skills/<category>/<name>/...` also appends a new revision of `SKILL.md` (preserving its existing body and metadata) so the skill's version advances whenever any file in the skill changes.
+- Deleting skill docs via HTTP remains disallowed so revision history is preserved.
+
+## Project forks and optional suggestions
 
 `flockr skills fork <name>`, edit in the project, `flockr skills push <name>`, approve on the Skills screen, `flockr skills mark <name>`.
 
@@ -14,11 +24,11 @@
 
 In a project that uses rulesync, `status` and `check` read only `.rulesync/skills`, because rulesync 26.0.0 drops `forked_from` from the copies it generates. A skill written by hand straight into a generated folder is not checked. Run `rulesync generate` after `fork`, `mark` or any edit.
 
-## Approval
+## Suggestions
 
-Nothing writes a skill except an approval. Doc writes, imports, Flockr's own agents and `push` are refused or only suggest.
+Direct writes to `suggestions/` are still refused (`403`): suggestions are internal JSON records written only by `flockr skills push` and decided on Flockr's Skills screen.
 
-- A suggestion is a JSON doc at `suggestions/<name>/<time>.json`. No schema change. Doc writes to `suggestions/` are refused.
+- A suggestion is a JSON doc at `suggestions/<name>/<time>.json`. No schema change.
 - `POST /api/v1/skills/suggestions/approve` publishes all files as one new version of `SKILL.md`. A suggestion whose parent has moved is refused and writes nothing.
 - Flockr has no sign-in. Anything on its private network can call every endpoint, including approve. Approval is a separate, explicit step, not an identity check.
 - Approve and decline refuse browser requests from other sites, and refuse Flockr's own connectors.
@@ -33,19 +43,18 @@ The Decision Inbox is not used: agents resolve decisions as part of ordinary wor
 | Antigravity with a global `flockr` server | The global entry wins over the project's, so a fork's parent stays visible |
 | Pi | Reads `.pi/mcp.json`, not `.mcp.json`. `fork` does not edit it |
 | Claude Code menu | A skill shows as `/flockr:<name>`; the command it completes to is `/mcp__flockr__<name>` |
-| Web Edit and Restore on a skill | Still shown, and fail with "Save failed" |
-| SSH or the database password | Can still write directly |
 | No `flockr skills pull` | To pick up a newer parent: move the fork aside, fork again, redo the change |
 
-## What the lock stops
+## What each writer does
 
-| Writer | Now |
+| Writer | Behavior |
 |---|---|
-| Web: Files save, New file under `skills/`, History restore | 403 |
-| `POST /api/v1/docs`, `/revert`, `flockr api POST` | 403 with the fork command |
-| `clankr --import-docs` with the default `skills` prefix | Fails on the first file |
-| Flockr agents: `docs_write`, `codemode_exec`, connectors | Refused |
-| Any instruction that says to edit or add a skill in Flockr directly | Has to change to `push` |
+| Web: Skills New skill, Files save, New file under `skills/`, History restore | Writes `v1`, `v2`, ... directly with full history |
+| `POST /api/v1/docs`, `/revert`, `flockr api POST` | Writes `v1`, `v2`, ... directly; `400` on invalid `skills/` path |
+| Flockr agents: `docs_write` | Writes `v1`, `v2`, ... directly and emits live `docs` update |
+| `clankr --import-docs` with the `skills` prefix | Imports versioned docs into `skills/...` |
+| Direct write to `suggestions/...` | `403` (managed only by `flockr skills push` and approve/decline) |
+| `POST /api/v1/skills/suggestions/approve` or `decline` | Refuses cross-origin browser requests and `X-Flockr-Via: connector` (`403`) |
 
 ## Keeping history (proposal, not applied)
 

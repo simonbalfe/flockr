@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, BookOpen, ChevronRight, FileText, Pencil } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, BookOpen, ChevronRight, FileText, History, Pencil, Plus } from "lucide-react";
+import { api } from "../../api/v1";
 import { EmptyState, PageHeader } from "../../components/app-kit";
+import { Dialog } from "../../components/Dialog";
 import type { CoreDoc, CoreSkillGroup, GroupProject } from "../../lib/flockr-helpers";
 import { buildSkills, changedLabel, findSkill, groupSkills, type Skill, type SkillGroup } from "../../lib/skills";
 import { DocContent, useSkillLint, type SkillLintIssue } from "../files/DocContent";
@@ -21,6 +24,147 @@ type Issues = Map<string, SkillLintIssue[]>;
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const needsReview = (skill: Skill, issues: Issues) => skill.files.some((file) => issues.has(file.path));
+const validSegment = (value: string) => value !== "" && value !== "." && value !== ".." && !/[\\/]/.test(value);
+
+function apiErrorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === "object" && "detail" in error && typeof error.detail === "string" && error.detail) {
+    return error.detail;
+  }
+  return fallback;
+}
+
+function starterSkillBody(name: string): string {
+  return `---\nname: ${name}\ndescription: \n---\n\n`;
+}
+
+function NewSkillModal({ docs, categories, onClose, onCreated }: {
+  docs: CoreDoc[];
+  categories: string[];
+  onClose: () => void;
+  onCreated: (doc: CoreDoc, name: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [rawName, setRawName] = useState("");
+  const [rawCategory, setRawCategory] = useState(categories[0] ?? "general");
+  const [message, setMessage] = useState("Create skill");
+  const [body, setBody] = useState(() => starterSkillBody(""));
+  const [bodyEdited, setBodyEdited] = useState(false);
+
+  const name = rawName.trim();
+  const category = rawCategory.trim();
+  const path = category && name ? `skills/${category}/${name}/SKILL.md` : "";
+  const validationError = !rawName
+    ? ""
+    : !validSegment(name)
+      ? "Enter a single skill name without slashes."
+      : !validSegment(category)
+        ? "Enter a single category name without slashes."
+        : docs.some((doc) => doc.path === path)
+          ? `A skill already exists at ${path}.`
+          : "";
+  const canSubmit = validSegment(name) && validSegment(category) && !docs.some((doc) => doc.path === path);
+
+  const createMut = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await api.POST("/api/v1/docs", {
+        body: {
+          path,
+          group_id: "global",
+          storage: "postgres",
+          mime_type: "text/markdown",
+          body,
+          author: "simon",
+          message: message.trim() || "Create skill",
+        },
+      });
+      if (error || !data) throw new Error(apiErrorMessage(error, "Could not create skill."));
+      return data;
+    },
+    onSuccess: async (doc) => {
+      await qc.invalidateQueries({ queryKey: ["v1", "docs"] });
+      void qc.invalidateQueries({ queryKey: ["v1", "docs-lint"] });
+      onCreated(doc, name);
+    },
+  });
+
+  return (
+    <Dialog title="New skill" onClose={onClose} busy={createMut.isPending} className="max-w-2xl">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!canSubmit || createMut.isPending) return;
+          createMut.mutate();
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span className="ui-meta font-semibold">Skill name</span>
+            <input
+              aria-label="Skill name"
+              value={rawName}
+              onChange={(e) => {
+                const next = e.target.value;
+                setRawName(next);
+                if (!bodyEdited) setBody(starterSkillBody(next.trim()));
+              }}
+              placeholder="my-skill"
+              required
+              className="ui-field font-mono text-xs"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="ui-meta font-semibold">Category</span>
+            <input
+              aria-label="Category"
+              list="skill-category-options"
+              value={rawCategory}
+              onChange={(e) => setRawCategory(e.target.value)}
+              placeholder="general"
+              required
+              className="ui-field font-mono text-xs"
+            />
+            <datalist id="skill-category-options">
+              {categories.map((cat) => <option key={cat} value={cat} />)}
+            </datalist>
+          </label>
+        </div>
+        {path && <p className="ui-meta font-mono text-xs [overflow-wrap:anywhere]">{path}</p>}
+        {validationError && <p role="alert" className="text-xs text-red-700">{validationError}</p>}
+        <label className="flex flex-col gap-1">
+          <span className="ui-meta font-semibold">Message</span>
+          <input
+            aria-label="Revision message"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Create skill"
+            className="ui-field text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="ui-meta font-semibold">SKILL.md</span>
+          <textarea
+            aria-label="SKILL.md contents"
+            value={body}
+            onChange={(e) => {
+              setBodyEdited(true);
+              setBody(e.target.value);
+            }}
+            rows={10}
+            className="rounded-md border border-zinc-300 p-3 font-mono text-xs focus:border-zinc-900 focus:outline-none"
+          />
+        </label>
+        {createMut.isError && <p role="alert" className="text-xs text-red-700">{createMut.error.message}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" disabled={createMut.isPending} onClick={onClose} className="ui-secondary">Cancel</button>
+          <button type="submit" disabled={!canSubmit || createMut.isPending} className="ui-primary">
+            {createMut.isPending ? "Creating…" : "Create skill"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
 
 function SkillLimits({ skill, group }: { skill: Skill; group?: SkillGroup }) {
   return (
@@ -90,11 +234,15 @@ function SkillDetail({ skill, group, doc, docs, issues, onOpen, onBack, onEdit, 
             <h1 className="text-2xl leading-8 font-semibold tracking-tight text-zinc-950 [overflow-wrap:anywhere]">{skill.name}</h1>
             <p className="mt-1 text-sm leading-6 text-zinc-700">{skill.description || "No description"}</p>
             <div className="ui-meta mt-2 flex flex-wrap items-center gap-2">
+              <span className="ui-pill tabular-nums">v{doc.version}</span>
               {group && <span className="ui-pill">{group.label}</span>}
               <SkillLimits skill={skill} group={group} />
             </div>
           </div>
-          <button type="button" className="ui-secondary" onClick={() => onEdit(doc.path)}><Pencil size={15} /> Edit</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="ui-secondary" aria-pressed={tab === "versions"} onClick={() => setTab("versions")}><History size={15} /> History</button>
+            <button type="button" className="ui-secondary" onClick={() => onEdit(doc.path)}><Pencil size={15} /> Edit</button>
+          </div>
         </div>
       </header>
       <div className="workspace-split flex-col max-lg:flex-none max-lg:overflow-visible lg:flex-row">
@@ -141,9 +289,11 @@ export function SkillsView({ docs, groups, groupProjects, path, onOpen, onEdit, 
   const [query, setQuery] = useState("");
   const [groupId, setGroupId] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
+  const [newSkillOpen, setNewSkillOpen] = useState(false);
   const { query: lintQ, issuesByPath } = useSkillLint();
 
   const skills = useMemo(() => buildSkills(docs), [docs]);
+  const categories = useMemo(() => [...new Set(skills.map((skill) => skill.dir.split("/")[1]).filter(Boolean))].sort(), [skills]);
   const kinds = useMemo(() => groupSkills(skills, groups, groupProjects), [skills, groups, groupProjects]);
   const allGroups = useMemo(() => kinds.flatMap((kind) => kind.groups), [kinds]);
   const reviewCount = skills.filter((skill) => needsReview(skill, issuesByPath)).length;
@@ -183,10 +333,24 @@ export function SkillsView({ docs, groups, groupProjects, path, onOpen, onEdit, 
           action={<button type="button" className="ui-secondary" onClick={() => onOpen("")}>All skills</button>} />
       ))}
       <div className={path ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        <PageHeader title="Skills" className="max-w-none" subtitle={`${plural(skills.length, "skill")} in ${plural(allGroups.length, "group")}`} />
+        <PageHeader
+          title="Skills"
+          className="max-w-none"
+          subtitle={`${plural(skills.length, "skill")} in ${plural(allGroups.length, "group")}`}
+          actions={
+            <button type="button" className="ui-primary" onClick={() => setNewSkillOpen(true)}>
+              <Plus size={16} /> New skill
+            </button>
+          }
+        />
         {lintQ.isError && <div role="alert" className="px-[var(--workspace-gutter)] pb-3 text-sm text-red-700">Could not check which skills need review. <button type="button" className="underline" onClick={() => void lintQ.refetch()}>Retry</button></div>}
         {skills.length === 0 ? (
-          <EmptyState icon={<BookOpen size={16} />} title="No skills yet" description="A skill appears here when a file is saved as skills/<folder>/<name>/SKILL.md." />
+          <EmptyState
+            icon={<BookOpen size={16} />}
+            title="No skills yet"
+            description="A skill appears here when a file is saved as skills/<category>/<name>/SKILL.md."
+            action={<button type="button" className="ui-primary" onClick={() => setNewSkillOpen(true)}><Plus size={16} /> New skill</button>}
+          />
         ) : (
           <div className="workspace-split">
             <nav aria-label="Skill groups" className="workspace-pane hidden overflow-y-auto p-3 lg:flex">
@@ -246,6 +410,18 @@ export function SkillsView({ docs, groups, groupProjects, path, onOpen, onEdit, 
           </div>
         )}
       </div>
+      {newSkillOpen && (
+        <NewSkillModal
+          docs={docs}
+          categories={categories}
+          onClose={() => setNewSkillOpen(false)}
+          onCreated={(doc, name) => {
+            setNewSkillOpen(false);
+            onFlash(`Created ${name} (v${doc.version})`);
+            onOpen(doc.path);
+          }}
+        />
+      )}
     </>
   );
 }

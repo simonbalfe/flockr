@@ -1285,7 +1285,7 @@ func flockrToolSpecs() []llm.ToolSpec {
 			Type: "function",
 			Function: llm.ToolSpecFunc{
 				Name:        "docs_write",
-				Description: "Create or update a Markdown file in Flockr core.docs and append a versioned revision.",
+				Description: "Create or update a Markdown file in Flockr core.docs and append a versioned revision. Writing to skills/<category>/<name>/SKILL.md or side files under it directly creates a new skill version (v1, v2, ...) while preserving all older versions in revision history; side-file writes also bump SKILL.md.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -1878,7 +1878,7 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		}
 		doc, err := docs.Write(ctx, s.PGPool, sqlcgen.UpsertDocParams{
 			Path:      p,
-			GroupID:   "global",
+			GroupID:   "",
 			Storage:   "postgres",
 			MimeType:  "text/markdown",
 			SizeBytes: int64(len(body)),
@@ -1889,6 +1889,7 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		if err != nil {
 			return "", err
 		}
+		s.emit("docs")
 		return fmt.Sprintf("saved %s (v%d)", doc.Path, doc.Version), nil
 
 	case "agent_list":

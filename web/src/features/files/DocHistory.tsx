@@ -60,12 +60,16 @@ export function DocHistory({ doc, onRestored }: { doc: CoreDoc; onRestored: (doc
   const restore = useMutation({
     mutationFn: async (version: number) => {
       const { data, error } = await api.POST("/api/v1/docs/revert", { body: { path: doc.path, version, author: "simon" } });
-      if (error || !data) throw new Error("Failed to restore");
+      if (error || !data) {
+        const detail = error && typeof error === "object" && "detail" in error && typeof error.detail === "string" && error.detail ? error.detail : "Failed to restore";
+        throw new Error(detail);
+      }
       return data;
     },
     onSuccess: async (restored, version) => {
       await qc.invalidateQueries({ queryKey: ["v1", "docs"] });
       void qc.invalidateQueries({ queryKey: ["v1", "docs-lint"] });
+      void qc.invalidateQueries({ queryKey: ["v1", "revisions", doc.path] });
       setRestoring(null);
       setPicked(null);
       onRestored(restored, version);
@@ -140,7 +144,7 @@ export function DocHistory({ doc, onRestored }: { doc: CoreDoc; onRestored: (doc
       {restoring !== null && (
         <Dialog title={`Restore v${restoring}?`} busy={restore.isPending} onClose={() => setRestoring(null)}>
           <p>This saves the v{restoring} text of <span className="font-mono text-xs [overflow-wrap:anywhere]">{doc.path}</span> as v{doc.version + 1}. Agents use it straight away, and every version stays in the history.</p>
-          {restore.isError && <p role="alert" className="mt-3 text-red-700">Could not restore this version. Nothing was confirmed as changed. Try again.</p>}
+          {restore.isError && <p role="alert" className="mt-3 text-red-700">{restore.error.message || "Could not restore this version. Nothing was confirmed as changed. Try again."}</p>}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <button type="button" className="ui-secondary" disabled={restore.isPending} onClick={() => setRestoring(null)}>Cancel</button>
             <button type="button" className="ui-primary" disabled={restore.isPending} onClick={() => restore.mutate(restoring)}>{restore.isPending ? "Restoring…" : `Restore v${restoring}`}</button>

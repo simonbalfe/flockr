@@ -15,18 +15,10 @@ import (
 )
 
 var (
-	ErrSkillLocked = errors.New("skills in Flockr are immutable")
+	ErrSkillLocked = errors.New("path is locked")
 	ErrStaleBase   = errors.New("the skill has a newer version")
 	ErrBadPublish  = errors.New("cannot publish this skill")
 )
-
-type lockedError struct{ name string }
-
-func (e lockedError) Error() string {
-	return fmt.Sprintf("skills in Flockr are immutable: nothing was written. To change skill %q, run `flockr skills fork %s` in your project (never copy it by hand) and edit the fork there; `flockr skills push %s` sends it to Simon as a suggestion, which changes nothing until he approves it on Flockr's Skills screen. A new skill is written in your project and suggested with `flockr skills push <name> --category <category>`.", e.name, e.name, e.name)
-}
-
-func (e lockedError) Unwrap() error { return ErrSkillLocked }
 
 func NormalizePath(p string) string {
 	return strings.TrimLeft(strings.TrimSpace(p), "/")
@@ -36,15 +28,17 @@ func IsSkillPath(p string) bool {
 	return strings.HasPrefix(strings.ToLower(NormalizePath(p)), "skills/")
 }
 
-func skillName(p string) string {
-	parts := strings.Split(NormalizePath(p), "/")
-	if len(parts) >= 4 {
-		return parts[2]
+func parseSkillPath(p string) (headPath, rel string, err error) {
+	parts := strings.Split(p, "/")
+	if len(parts) < 4 || parts[0] != "skills" {
+		return "", "", fmt.Errorf("%w: skill path %q must be skills/<category>/<name>/<file>", ErrBadPublish, p)
 	}
-	if len(parts) >= 2 {
-		return strings.TrimSuffix(parts[1], ".md")
+	for _, seg := range parts[1:] {
+		if !validSegment(seg) {
+			return "", "", fmt.Errorf("%w: bad segment %q in skill path %q", ErrBadPublish, seg, p)
+		}
 	}
-	return "<name>"
+	return "skills/" + parts[1] + "/" + parts[2] + "/SKILL.md", strings.Join(parts[3:], "/"), nil
 }
 
 func Write(ctx context.Context, pool *pgxpool.Pool, in sqlcgen.UpsertDocParams, message string) (sqlcgen.CoreDoc, error) {
@@ -53,15 +47,108 @@ func Write(ctx context.Context, pool *pgxpool.Pool, in sqlcgen.UpsertDocParams, 
 		return sqlcgen.CoreDoc{}, fmt.Errorf("%w: suggestions are written only by `flockr skills push` and decided on Flockr's Skills screen", ErrSkillLocked)
 	}
 	if IsSkillPath(in.Path) {
-		return sqlcgen.CoreDoc{}, lockedError{skillName(in.Path)}
+		headPath, rel, err := parseSkillPath(in.Path)
+		if err != nil {
+			return sqlcgen.CoreDoc{}, err
+		}
+		if pool == nil {
+			return sqlcgen.CoreDoc{}, errors.New("database pool is not configured")
+		}
+		var doc sqlcgen.CoreDoc
+		err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			if err := lockSkills(ctx, tx); err != nil {
+				return err
+			}
+			q := sqlcgen.New(tx)
+			var head sqlcgen.CoreDoc
+			headLoaded := false
+			headExists := false
+			loadHead := func() error {
+				if headLoaded {
+					return nil
+				}
+				headLoaded = true
+				d, headErr := q.GetDoc(ctx, headPath)
+				if headErr == nil {
+					head = d
+					headExists = true
+					return nil
+				}
+				if errors.Is(headErr, pgx.ErrNoRows) {
+					return nil
+				}
+				return headErr
+			}
+			in.GroupID = strings.TrimSpace(in.GroupID)
+			if in.GroupID == "" {
+				cur, curErr := q.GetDoc(ctx, in.Path)
+				if curErr == nil && cur.GroupID != "" {
+					in.GroupID = cur.GroupID
+				} else if curErr != nil && !errors.Is(curErr, pgx.ErrNoRows) {
+					return curErr
+				} else if rel != "SKILL.md" {
+					if err := loadHead(); err != nil {
+						return err
+					}
+					if headExists && head.GroupID != "" {
+						in.GroupID = head.GroupID
+					}
+				}
+				if in.GroupID == "" {
+					in.GroupID = "global"
+				}
+			}
+			var err error
+			doc, err = save(ctx, q, in, message)
+			if err != nil {
+				return err
+			}
+			if rel != "SKILL.md" {
+				if err := loadHead(); err != nil {
+					return err
+				}
+				if headExists {
+					bumpMsg := strings.TrimSpace(message)
+					if bumpMsg == "" {
+						bumpMsg = "Updated " + rel
+					}
+					if _, err := save(ctx, q, sqlcgen.UpsertDocParams{
+						Path:      head.Path,
+						GroupID:   head.GroupID,
+						Storage:   head.Storage,
+						MimeType:  head.MimeType,
+						SizeBytes: head.SizeBytes,
+						R2Key:     head.R2Key,
+						Body:      head.Body,
+						UpdatedBy: in.UpdatedBy,
+					}, bumpMsg); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		return doc, err
 	}
 	if pool == nil {
 		return sqlcgen.CoreDoc{}, errors.New("database pool is not configured")
 	}
 	var doc sqlcgen.CoreDoc
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		in.GroupID = strings.TrimSpace(in.GroupID)
+		if in.GroupID == "" {
+			cur, curErr := q.GetDoc(ctx, in.Path)
+			if curErr == nil && cur.GroupID != "" {
+				in.GroupID = cur.GroupID
+			} else if curErr != nil && !errors.Is(curErr, pgx.ErrNoRows) {
+				return curErr
+			} else {
+				in.GroupID = "global"
+			}
+		}
 		var err error
-		doc, err = save(ctx, sqlcgen.New(tx), in, message)
+		doc, err = save(ctx, q, in, message)
 		return err
 	})
 	return doc, err

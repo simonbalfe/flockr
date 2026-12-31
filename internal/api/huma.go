@@ -978,9 +978,6 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
 		groupID := strings.TrimSpace(in.Body.GroupID)
-		if groupID == "" {
-			groupID = "global"
-		}
 		storage := strings.TrimSpace(in.Body.Storage)
 		if storage == "" {
 			storage = "postgres"
@@ -1010,9 +1007,13 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if errors.Is(err, docs.ErrSkillLocked) {
 			return nil, huma.Error403Forbidden(err.Error())
 		}
+		if errors.Is(err, docs.ErrBadPublish) {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
+		s.emit("docs")
 		return &DocResponse{Body: doc}, nil
 	})
 
@@ -1087,9 +1088,13 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if errors.Is(err, docs.ErrSkillLocked) {
 			return nil, huma.Error403Forbidden(err.Error())
 		}
+		if errors.Is(err, docs.ErrBadPublish) {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
+		s.emit("docs")
 		return &DocResponse{Body: doc}, nil
 	})
 
