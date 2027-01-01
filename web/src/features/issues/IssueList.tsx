@@ -29,6 +29,7 @@ const Row = memo(function Row({ row, run, assigned, total, onOpen, onOpenAgent, 
         <div className="ui-meta mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>{row.number}</span>
           <span className="font-medium text-zinc-900">{row.projectName}</span>
+          {row.task && row.projectName !== "Snapper" && <span>From Snapper</span>}
           {row.groupName && row.groupName !== row.title && <span>{row.groupName}</span>}
           <span>{statusLabel(row.status)}</span>
           {row.priority && <PriorityTag value={row.priority} />}

@@ -355,7 +355,7 @@ export function IssuesView({ issues, agents, projects, threads, runs, onOpenAgen
   }, [rows]);
 
   const projectOptions = [
-    ...projects.map(p => ({ value: p.key, label: [p.name, repoName(p.repo_ref ?? "")].filter(Boolean).join(" · ") })),
+    ...projects.map(p => ({ value: p.key, label: [p.name, repoName(p.repo_ref ?? ""), p.key === snapperValue && "from Snapper"].filter(Boolean).join(" · ") })),
     ...(snapperValue === SNAPPER ? [{ value: SNAPPER, label: "Snapper" }] : []),
   ];
   const project = projectOptions.some(option => option.value === chosenProject) ? chosenProject : "";
