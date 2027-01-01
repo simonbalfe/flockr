@@ -1296,6 +1296,8 @@ export interface components {
              */
             readonly $schema?: string;
             context?: string;
+            /** @description Optional self-contained static HTML/CSS/SVG diagram (rendered in a sandboxed iframe with no JavaScript) */
+            diagram?: string;
             issue_id?: string;
             options?: string[] | null;
             run_id?: string;
@@ -2162,6 +2164,7 @@ export interface components {
             context: string;
             /** Format: date-time */
             created_at: string;
+            diagram: string;
             id: string;
             issue_id: string | null;
             options: string;

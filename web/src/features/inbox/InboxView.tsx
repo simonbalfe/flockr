@@ -6,8 +6,9 @@ import { useState, type ReactNode } from "react";
 import { demoMode, useDemo } from "../issues/useWorkDemo";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/v1";
-import { ArrowUpRight, CircleAlert } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, CircleAlert, Maximize2 } from "lucide-react";
 import { EmptyState, LoadingState, PageHeader, SectionTitle } from "../../components/app-kit";
+import { Dialog } from "../../components/Dialog";
 import type { DecisionRow } from "../../db/collections";
 
 export interface InboxViewProps {
@@ -90,6 +91,54 @@ function External({ decision: d, onFlash }: { decision: ExternalDecision; onFlas
   );
 }
 
+function DecisionDiagram({ title, diagram }: { title: string; diagram: string }) {
+  const [open, setOpen] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mt-3 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-border dark:bg-card">
+      <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-3 py-1.5 text-xs dark:border-border">
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 font-medium text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50"
+          aria-expanded={open}
+          onClick={() => setOpen(v => !v)}
+        >
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          Diagram
+        </button>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+          onClick={() => setExpanded(true)}
+        >
+          <Maximize2 size={12} />
+          Expand
+        </button>
+      </div>
+      {open && (
+        <iframe
+          srcDoc={diagram}
+          sandbox=""
+          title={`Diagram for ${title}`}
+          className="block h-[460px] w-full border-0"
+          style={{ backgroundColor: "#ffffff" }}
+        />
+      )}
+      {expanded && (
+        <Dialog title={title} onClose={() => setExpanded(false)} className="max-w-[94vw]">
+          <iframe
+            srcDoc={diagram}
+            sandbox=""
+            title={`Diagram for ${title}`}
+            className="block h-[82vh] w-full rounded-md border border-zinc-200"
+            style={{ backgroundColor: "#ffffff" }}
+          />
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
 export function Decision({ decision: d, source, onFlash }: { decision: DecisionRow; source?: string; onFlash: (msg: string) => void }) {
   const demo = useDemo();
   const resolveDecisionMut = useMutation({
@@ -107,11 +156,13 @@ export function Decision({ decision: d, source, onFlash }: { decision: DecisionR
   });
 
   const options = parseDecisionOptions(d.options);
+  const diagram = d.diagram?.trim();
   return (
     <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
       {source && <Source name={source} />}
       <h3 className="font-semibold">{d.title}</h3>
       {d.context && <Details><MessageResponse mode="static" className="leading-relaxed">{d.context}</MessageResponse></Details>}
+      {diagram && <DecisionDiagram title={d.title} diagram={diagram} />}
       {resolveDecisionMut.isSuccess ? <p role="status">Resolved · {resolveDecisionMut.variables.chosen}</p> :
         <div className="mt-2 flex flex-wrap gap-2 max-sm:flex-col">
           {!options.length && <p role="alert">Options unavailable. Refresh before deciding.</p>}

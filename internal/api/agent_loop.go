@@ -1644,6 +1644,7 @@ func flockrToolSpecs() []llm.ToolSpec {
 						"title":   map[string]any{"type": "string"},
 						"context": map[string]any{"type": "string"},
 						"options": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"diagram": map[string]any{"type": "string", "description": "Optional self-contained static HTML/CSS/SVG diagram (up to 256 KB), rendered in a sandboxed iframe with no JavaScript"},
 					},
 					"required": []string{"title", "context"},
 				},
@@ -2642,15 +2643,7 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		if len(opts) == 0 {
 			opts = []string{"Approve", "Reject"}
 		}
-		optsJSON, _ := json.Marshal(opts)
-		dec, err := s.PG.CreateDecision(ctx, sqlcgen.CreateDecisionParams{
-			ID:      uuid.NewString(),
-			IssueID: nil,
-			RunID:   &runID,
-			Title:   title,
-			Context: ctxText,
-			Options: optsJSON,
-		})
+		dec, err := s.createDecision(ctx, "", runID, title, ctxText, opts, strArg("diagram"))
 		if err != nil {
 			return "", err
 		}

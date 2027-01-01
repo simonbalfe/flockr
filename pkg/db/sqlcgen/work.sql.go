@@ -11,9 +11,9 @@ import (
 )
 
 const createDecision = `-- name: CreateDecision :one
-INSERT INTO work.decisions (id, issue_id, run_id, title, context, options)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at
+INSERT INTO work.decisions (id, issue_id, run_id, title, context, options, diagram)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram
 `
 
 type CreateDecisionParams struct {
@@ -23,6 +23,7 @@ type CreateDecisionParams struct {
 	Title   string  `json:"title"`
 	Context string  `json:"context"`
 	Options []byte  `json:"options"`
+	Diagram string  `json:"diagram"`
 }
 
 func (q *Queries) CreateDecision(ctx context.Context, arg CreateDecisionParams) (WorkDecision, error) {
@@ -33,6 +34,7 @@ func (q *Queries) CreateDecision(ctx context.Context, arg CreateDecisionParams) 
 		arg.Title,
 		arg.Context,
 		arg.Options,
+		arg.Diagram,
 	)
 	var i WorkDecision
 	err := row.Scan(
@@ -46,6 +48,7 @@ func (q *Queries) CreateDecision(ctx context.Context, arg CreateDecisionParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.ResolvedAt,
+		&i.Diagram,
 	)
 	return i, err
 }
@@ -171,7 +174,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (W
 }
 
 const getDecision = `-- name: GetDecision :one
-SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram
 FROM work.decisions
 WHERE id = $1
 `
@@ -190,6 +193,7 @@ func (q *Queries) GetDecision(ctx context.Context, id string) (WorkDecision, err
 		&i.Status,
 		&i.CreatedAt,
 		&i.ResolvedAt,
+		&i.Diagram,
 	)
 	return i, err
 }
@@ -356,7 +360,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 }
 
 const listOpenDecisions = `-- name: ListOpenDecisions :many
-SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram
 FROM work.decisions
 WHERE status = 'open'
 ORDER BY created_at DESC
@@ -382,6 +386,7 @@ func (q *Queries) ListOpenDecisions(ctx context.Context) ([]WorkDecision, error)
 			&i.Status,
 			&i.CreatedAt,
 			&i.ResolvedAt,
+			&i.Diagram,
 		); err != nil {
 			return nil, err
 		}
@@ -429,7 +434,7 @@ const resolveDecision = `-- name: ResolveDecision :one
 UPDATE work.decisions
 SET chosen = $2, status = 'resolved', resolved_at = NOW()
 WHERE id = $1
-RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at
+RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram
 `
 
 type ResolveDecisionParams struct {
@@ -451,6 +456,7 @@ func (q *Queries) ResolveDecision(ctx context.Context, arg ResolveDecisionParams
 		&i.Status,
 		&i.CreatedAt,
 		&i.ResolvedAt,
+		&i.Diagram,
 	)
 	return i, err
 }

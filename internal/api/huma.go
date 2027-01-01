@@ -121,6 +121,7 @@ type CreateDecisionInput struct {
 		Title   string   `json:"title" minLength:"1"`
 		Context string   `json:"context,omitempty"`
 		Options []string `json:"options,omitempty"`
+		Diagram string   `json:"diagram,omitempty" maxLength:"262144" doc:"Optional self-contained static HTML/CSS/SVG diagram (rendered in a sandboxed iframe with no JavaScript)"`
 	}
 }
 
@@ -893,7 +894,7 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		item, err := s.createDecision(ctx, in.Body.IssueID, in.Body.RunID, in.Body.Title, in.Body.Context, in.Body.Options)
+		item, err := s.createDecision(ctx, in.Body.IssueID, in.Body.RunID, in.Body.Title, in.Body.Context, in.Body.Options, in.Body.Diagram)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}

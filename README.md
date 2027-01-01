@@ -63,7 +63,7 @@ Any agent connected to `/mcp`, such as Claude Code in a terminal, can ask you a 
 
 | Tool | Does |
 |---|---|
-| `decision_ask` | Takes `title`, `context` and `options`, files the question and returns its id |
+| `decision_ask` | Takes `title`, `context`, `options` and optional static HTML `diagram`, files the question and returns its id |
 | `decision_answer` | Takes the `id` and stays open until you choose. Returns `resolved` with the option and time, or `open` at the time limit, to call again. `wait_seconds: 0` only looks |
 
 - **Time limit:** 24 hours for a client that sends a [progress token](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/progress), kept alive by a progress update every 30 seconds. 50 seconds for any other client.

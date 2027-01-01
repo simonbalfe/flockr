@@ -168,8 +168,57 @@ func TestDecisionAskFilesAnOpenDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Title != "Which colour?" || stored.Context != "The button needs one." || string(stored.Options) != `["Red", "Blue"]` || stored.RunID != nil {
+	if stored.Title != "Which colour?" || stored.Context != "The button needs one." || string(stored.Options) != `["Red", "Blue"]` || stored.RunID != nil || stored.Diagram != "" {
 		t.Fatalf("unexpected row: %+v options=%s", stored, stored.Options)
+	}
+}
+
+func TestDecisionAskStoresOptionalDiagramAndRejectsOversizedDiagram(t *testing.T) {
+	a, ts := decisionServer(t)
+	html := "<!doctype html><html><body><svg><rect width=\"10\" height=\"10\"/></svg></body></html>"
+	asked := mustCallMCPTool(t, ts.URL, "decision_ask", map[string]any{
+		"title":   "Pick a layout",
+		"context": "Compare the two topologies.",
+		"options": []string{"Single queue", "Split queue"},
+		"diagram": "  " + html + "  ",
+	}, nil).decision(t)
+	stored, err := a.srv.PG.GetDecision(context.Background(), asked.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Diagram != html {
+		t.Fatalf("diagram mismatch: got %q want %q", stored.Diagram, html)
+	}
+	status, body := a.call(http.MethodGet, "/api/v1/decisions/"+asked.ID, "")
+	var got decisionRowReply
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusOK || got.Diagram != html {
+		t.Fatalf("unexpected reply %d: %s", status, body)
+	}
+	oversized := strings.Repeat("a", decisionMaxDiagramBytes+1)
+	if out := mustCallMCPTool(t, ts.URL, "decision_ask", map[string]any{
+		"title":   "Too big",
+		"context": "Should fail.",
+		"options": []string{"A", "B"},
+		"diagram": oversized,
+	}, nil); !out.isError || !strings.Contains(out.text, "diagram exceeds maximum size") {
+		t.Fatalf("oversized MCP diagram was not rejected: %+v", out)
+	}
+	reqBody, _ := json.Marshal(map[string]any{
+		"title":   "Too big HTTP",
+		"context": "Should fail.",
+		"options": []string{"A", "B"},
+		"diagram": oversized,
+	})
+	httpStatus, _ := a.call(http.MethodPost, "/api/v1/decisions", string(reqBody))
+	if httpStatus != http.StatusBadRequest && httpStatus != http.StatusUnprocessableEntity {
+		t.Fatalf("oversized HTTP diagram returned %d, want 400 or 422", httpStatus)
+	}
+	open, err := a.srv.PG.ListOpenDecisions(context.Background())
+	if err != nil || len(open) != 1 || open[0].ID != asked.ID {
+		t.Fatalf("unexpected open decisions: %v %v", open, err)
 	}
 }
 
@@ -378,7 +427,8 @@ func TestGetDecisionReadsAResolvedDecision(t *testing.T) {
 }
 
 type decisionRowReply struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	Chosen string `json:"chosen"`
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Chosen  string `json:"chosen"`
+	Diagram string `json:"diagram"`
 }

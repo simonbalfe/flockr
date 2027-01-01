@@ -223,6 +223,7 @@ type WorkDecision struct {
 	Status     string     `json:"status"`
 	CreatedAt  time.Time  `json:"created_at"`
 	ResolvedAt *time.Time `json:"resolved_at"`
+	Diagram    string     `json:"diagram"`
 }
 
 type WorkIssue struct {

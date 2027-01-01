@@ -111,6 +111,7 @@ export type DecisionRow = {
   status: string;
   created_at: string;
   resolved_at: string | null;
+  diagram?: string;
 };
 
 const shapesUrl =

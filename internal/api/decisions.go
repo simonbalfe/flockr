@@ -18,6 +18,7 @@ import (
 const (
 	decisionMaxWait                = 24 * time.Hour
 	decisionMaxWaitWithoutProgress = 50 * time.Second
+	decisionMaxDiagramBytes        = 256 * 1024
 	decisionsEvent                 = `{"topic":"decisions"}`
 
 	mcpDecisionSentence = "To ask the person something only they can decide, call decision_ask, then decision_answer to wait for their choice."
@@ -51,6 +52,7 @@ func decisionToolDefs() []map[string]any {
 					"title":   map[string]any{"type": "string", "description": "The question in one short line"},
 					"context": map[string]any{"type": "string", "description": "What the person needs to know to choose, in plain words: who is asking, what each option means and your recommendation"},
 					"options": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 2, "description": "The choices, each a short button label"},
+					"diagram": map[string]any{"type": "string", "description": "Optional, only for complex decisions where a visual helps. A self-contained static HTML/CSS/SVG diagram (up to 256 KB), rendered in a sandboxed iframe with no JavaScript"},
 				},
 				"required": []string{"title", "context", "options"},
 			},
@@ -93,7 +95,10 @@ func formatDecision(item sqlcgen.WorkDecision, next string) string {
 	})
 }
 
-func (s *Server) createDecision(ctx context.Context, issueID, runID, title, details string, options []string) (sqlcgen.WorkDecision, error) {
+func (s *Server) createDecision(ctx context.Context, issueID, runID, title, details string, options []string, diagram string) (sqlcgen.WorkDecision, error) {
+	if len(diagram) > decisionMaxDiagramBytes {
+		return sqlcgen.WorkDecision{}, fmt.Errorf("diagram exceeds maximum size of %d bytes", decisionMaxDiagramBytes)
+	}
 	raw, err := json.Marshal(options)
 	if err != nil {
 		return sqlcgen.WorkDecision{}, err
@@ -111,6 +116,7 @@ func (s *Server) createDecision(ctx context.Context, issueID, runID, title, deta
 		Title:   title,
 		Context: details,
 		Options: raw,
+		Diagram: strings.TrimSpace(diagram),
 	})
 }
 
@@ -131,6 +137,7 @@ func (s *Server) execDecisionAsk(ctx context.Context, rawArgs json.RawMessage) (
 		Title   string   `json:"title"`
 		Context string   `json:"context"`
 		Options []string `json:"options"`
+		Diagram string   `json:"diagram"`
 	}
 	if err := json.Unmarshal(rawArgs, &in); err != nil {
 		return "", err
@@ -148,7 +155,7 @@ func (s *Server) execDecisionAsk(ctx context.Context, rawArgs json.RawMessage) (
 	if s.PG == nil {
 		return "", fmt.Errorf("DATABASE_URL is not configured")
 	}
-	item, err := s.createDecision(ctx, "", "", title, details, options)
+	item, err := s.createDecision(ctx, "", "", title, details, options, in.Diagram)
 	if err != nil {
 		return "", err
 	}
