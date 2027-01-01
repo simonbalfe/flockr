@@ -83,7 +83,12 @@ func TestHandleShapesProxyForwardingAndStreaming(t *testing.T) {
 	defer frontend.Close()
 
 	reqURL := frontend.URL + "/api/v1/shapes?table=actors.board_posts&offset=-1&handle=prev&live=true&cursor=c-1&where=board_id%3D%241&params[1]=b-1&secret=spoofed&evil=1"
-	resp, err := http.Get(reqURL)
+	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	req.Header.Set("Origin", frontend.URL)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET proxy failed: %v", err)
 	}

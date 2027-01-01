@@ -2114,6 +2114,7 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 
 	s.registerRepoHistory(api)
 	s.registerAgentConfig(api)
+	s.registerSnapper(api)
 
 	return api
 }

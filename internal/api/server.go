@@ -83,6 +83,8 @@ type Server struct {
 	activeRuns             map[string]activeRunHandle
 	depsCacheUploadMu      sync.Mutex
 	depsCacheUploading     map[string]bool
+	snapper                snapperState
+	snapperTimeout         time.Duration
 }
 
 func (s *Server) InitDBOS(ctx context.Context, databaseURL string) error {
@@ -461,13 +463,12 @@ func cors(next http.Handler) http.Handler {
 			guardProviderAuth(rw, r, next)
 			return
 		}
-		if isRepoContentPath(r.URL.Path) {
-			guardRepoContent(rw, r, next)
+		if isSameOriginPath(r.URL.Path) {
+			guardSameOrigin(rw, r, next)
 			return
 		}
 		rw.Header().Set("Access-Control-Allow-Origin", "*")
-		rw.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		rw.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Webhook-Secret")
+		allowCrossOriginRequests(rw)
 		if r.Method == http.MethodOptions {
 			rw.WriteHeader(http.StatusNoContent)
 			return
@@ -476,8 +477,17 @@ func cors(next http.Handler) http.Handler {
 	})
 }
 
+func allowCrossOriginRequests(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Webhook-Secret")
+}
+
+func isSameOriginPath(path string) bool {
+	return strings.HasPrefix(path, "/api/v1/") || strings.HasPrefix(path, "/git/")
+}
+
 func isRepoContentPath(path string) bool {
-	if path == "/api/v1/agent-config" || strings.HasPrefix(path, "/api/v1/agent-config/") || strings.HasPrefix(path, "/api/v1/skills/suggestions") {
+	if path == "/api/v1/agent-config" || strings.HasPrefix(path, "/api/v1/agent-config/") || strings.HasPrefix(path, "/api/v1/skills/suggestions") || strings.HasPrefix(path, "/api/v1/snapper/") {
 		return true
 	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/repos/")
@@ -485,7 +495,7 @@ func isRepoContentPath(path string) bool {
 	return ok && len(parts) >= 3 && (parts[2] == "tree" || parts[2] == "file" || parts[2] == "commits")
 }
 
-func guardRepoContent(w http.ResponseWriter, r *http.Request, next http.Handler) {
+func guardSameOrigin(w http.ResponseWriter, r *http.Request, next http.Handler) {
 	if origin := r.Header.Get("Origin"); origin != "" {
 		if !allowedProviderAuthOrigin(origin, r.Host) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
@@ -493,12 +503,15 @@ func guardRepoContent(w http.ResponseWriter, r *http.Request, next http.Handler)
 		}
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Vary", "Origin")
+		allowCrossOriginRequests(w)
 	}
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
+	if isRepoContentPath(r.URL.Path) {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	next.ServeHTTP(w, r)
 }
 

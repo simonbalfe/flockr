@@ -1,11 +1,11 @@
 import { MessageResponse } from "../../components/ai-elements/message";
 import { demoMode, useDemo } from "./useWorkDemo";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight, Plus, Search } from "lucide-react";
 import { api } from "../../api/v1";
 import { defaultModel } from "../../lib/flockr-helpers";
-import { EmptyState, PageHeader } from "../../components/app-kit";
+import { EmptyState, LoadingState, PageHeader } from "../../components/app-kit";
 import type { AgentRow, IssueRow, ThreadRow, RunRow } from "../../db/collections";
 
 import { Dialog } from "../../components/Dialog";
@@ -14,8 +14,10 @@ import {
   IssueFieldInputs, KINDS, KindTag, PRIORITIES, PriorityTag, estimateLabel, issueTotals, issueTree, parseHours, subtreeIds, toHoursInput,
   type IssueFieldValues, type IssueKind, type IssuePriority,
 } from "./issueFields";
-
-export type IssueStatusFilter = "all" | "todo" | "in_progress" | "done";
+import { IssueList } from "./IssueList";
+import { NONE, SNAPPER, STATUSES, byPriority, flockrRows, isClosed, snapperRows, statusLabel, type IssueListRow } from "./issueRows";
+import { Failure, SnapperTaskDialog } from "./SnapperTaskDialog";
+import { snapperPrefix, useSnapperTasks, webUrl } from "./snapper";
 
 export type IssueAgentLaunchResult = Launch;
 
@@ -46,12 +48,24 @@ interface NewIssueModalProps {
 
 const TOP_LEVEL = "none";
 
-const STATUS_TABS: ReadonlyArray<{ id: IssueStatusFilter; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "todo", label: "To do" },
-  { id: "in_progress", label: "In progress" },
-  { id: "done", label: "Done" },
-];
+type Filters = { status: string; priority: string; category: string; group: string; parent: string };
+const NO_FILTERS: Filters = { status: "", priority: "", category: "", group: "", parent: "" };
+const PROJECT_STORE = "flockr.issues.project";
+
+const repoName = (ref: string) => ref.replace(/^[^:]+:/, "").replace(/@.*$/, "");
+
+function rememberedProject() {
+  return new URLSearchParams(window.location.search).get("project")
+    ?? (demoMode ? "" : localStorage.getItem(PROJECT_STORE) ?? "");
+}
+
+function rememberProject(value: string) {
+  if (!demoMode) localStorage.setItem(PROJECT_STORE, value);
+  const params = new URLSearchParams(window.location.search);
+  if (value) params.set("project", value);
+  else params.delete("project");
+  window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+}
 
 function NewIssueModal({ issues, projects, onClose, onFlash }: NewIssueModalProps) {
   const demo = useDemo();
@@ -308,93 +322,122 @@ function RunIssueModal({ issue, projects, agents, onClose, onFlash, onAgentLaunc
 }
 
 export function IssuesView({ issues, agents, projects, threads, runs, onOpenAgent, onFlash, onAgentLaunched }: IssuesViewProps) {
-  const [issueSearch, setIssueSearch] = useState("");
-  const [issueStatusFilter, setIssueStatusFilter] = useState<IssueStatusFilter>("all");
-  const [priorityFilter, setPriorityFilter] = useState("");
-  const [kindFilter, setKindFilter] = useState("");
-  const [parentFilter, setParentFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [chosenProject, setChosenProject] = useState(rememberedProject);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [showDone, setShowDone] = useState(false);
   const [newIssueOpen, setNewIssueOpen] = useState(false);
   const [detailId, setDetailId] = useState("");
+  const [openTaskId, setOpenTaskId] = useState("");
   const [runIssueTarget, setRunIssueTarget] = useState<IssueRow | null>(null);
+  const q = useDeferredValue(search.trim().toLowerCase());
 
+  const snapper = useSnapperTasks(tasks => !projects.some(p => p.key === chosenProject) || chosenProject === snapperPrefix(tasks));
+  const tasks = useMemo(() => snapper.data?.configured ? snapper.data.tasks : [], [snapper.data]);
+  const prefix = snapperPrefix(tasks);
+  const snapperProject = projects.find(p => p.key === prefix);
+  const snapperValue = tasks.length ? snapperProject?.key ?? SNAPPER : "";
+
+  const fromSnapper = useMemo(() => snapperRows(tasks, snapperProject), [tasks, snapperProject]);
+  const fromFlockr = useMemo(
+    () => flockrRows(snapperProject ? issues.filter(i => i.project_id !== snapperProject.id) : issues, projects),
+    [issues, projects, snapperProject],
+  );
+  const rows = useMemo(() => [...fromSnapper.rows, ...fromFlockr].sort(byPriority), [fromSnapper, fromFlockr]);
+  const openCounts = useMemo(() => {
+    const counts = new Map<string, number>([["", 0]]);
+    for (const row of rows) {
+      if (isClosed(row)) continue;
+      counts.set("", counts.get("")! + 1);
+      counts.set(row.project, (counts.get(row.project) ?? 0) + 1);
+    }
+    return counts;
+  }, [rows]);
+
+  const projectOptions = [
+    ...projects.map(p => ({ value: p.key, label: [p.name, repoName(p.repo_ref ?? "")].filter(Boolean).join(" · ") })),
+    ...(snapperValue === SNAPPER ? [{ value: SNAPPER, label: "Snapper" }] : []),
+  ];
+  const project = projectOptions.some(option => option.value === chosenProject) ? chosenProject : "";
+  const inSnapper = !!snapperValue && project === snapperValue;
+  const scoped = useMemo(() => project ? rows.filter(row => row.project === project) : rows, [rows, project]);
+
+  const parentOptions = useMemo(() => {
+    const parents = new Set(issues.map(i => i.parent_id));
+    const listed = new Set(scoped.map(row => row.id));
+    return scoped.some(row => row.task) ? [] : issues.filter(i => parents.has(i.id) && listed.has(i.id))
+      .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  }, [issues, scoped]);
+  const group = inSnapper && fromSnapper.groups.some(([id]) => id === filters.group) ? filters.group : "";
+  const parent = parentOptions.length && (filters.parent === TOP_LEVEL || parentOptions.some(i => i.id === filters.parent)) ? filters.parent : "";
+
+  const { shown, count } = useMemo(() => {
+    const subtree = parent && parent !== TOP_LEVEL ? subtreeIds(issues, parent) : null;
+    const active = { status: filters.status, priority: filters.priority, category: filters.category, group, parent };
+    const tests: Record<keyof Filters, (row: IssueListRow, value: string) => boolean> = {
+      status: (row, value) => row.status === value,
+      priority: (row, value) => (row.priority || NONE) === value,
+      category: (row, value) => value === NONE ? !row.categories.length : row.categories.includes(value),
+      group: (row, value) => row.group === value,
+      parent: (row, value) => value === TOP_LEVEL ? !row.issue?.parent_id : !!subtree?.has(row.id),
+    };
+    const names = Object.keys(tests) as (keyof Filters)[];
+    const searched = scoped.filter(row => (showDone || !isClosed(row)) && (!q || row.search.includes(q)));
+    const matching = (skip?: keyof Filters) =>
+      searched.filter(row => names.every(name => name === skip || !active[name] || tests[name](row, active[name])));
+    const pools = Object.fromEntries(names.map(name => [name, matching(name)])) as Record<keyof Filters, IssueListRow[]>;
+    return {
+      shown: matching(),
+      count: (name: keyof Filters, value: string) => pools[name].filter(row => tests[name](row, value)).length,
+    };
+  }, [scoped, issues, q, showDone, filters.status, filters.priority, filters.category, group, parent]);
+
+  const { top, children } = useMemo(() => {
+    const byId = new Map(shown.map(row => [row.id, row]));
+    const tree = issueTree(issues, shown.flatMap(row => row.issue ?? []));
+    const children = new Map<string, IssueListRow[]>();
+    const nested = new Set<string>();
+    for (const [id, list] of tree) {
+      if (!id) continue;
+      children.set(id, list.map(issue => byId.get(issue.id)!));
+      list.forEach(issue => nested.add(issue.id));
+    }
+    return { top: shown.filter(row => !nested.has(row.id)), children };
+  }, [issues, shown]);
+
+  const totals = useMemo(() => issueTotals(issues), [issues]);
   const threadById = new Map(threads.map(t => [t.id, t]));
   const lastRun = new Map<string, RunRow>();
   for (const run of runs) {
     const key = threadById.get(run.thread_id)?.issue_key;
     if (key && !lastRun.has(key)) lastRun.set(key, run);
   }
-  const agentNames = new Map(agents.map(a => [a.id, a.name]));
-  const filteredIssues = useMemo(() => {
-    const q = issueSearch.trim().toLowerCase();
-    const subtree = parentFilter && parentFilter !== TOP_LEVEL ? subtreeIds(issues, parentFilter) : null;
-    return issues.filter((iss) => {
-      const st = (iss.state || "").toLowerCase().replace(/[\s-]+/g, "_");
-      let okStatus = true;
-      if (issueStatusFilter === "todo") {
-        okStatus = st === "todo" || st === "open" || st === "backlog" || st === "triage" || st === "unstarted";
-      } else if (issueStatusFilter === "in_progress") {
-        okStatus = st === "in_progress" || st === "started" || st === "active" || st === "working" || st === "review" || st === "in_review";
-      } else if (issueStatusFilter === "done") {
-        okStatus = st === "done" || st === "completed" || st === "closed" || st === "canceled" || st === "cancelled";
-      }
-      const okQ =
-        !q ||
-        iss.key.toLowerCase().includes(q) ||
-        iss.title.toLowerCase().includes(q) ||
-        (iss.body || "").toLowerCase().includes(q);
-      const okFields = (!priorityFilter || iss.priority === priorityFilter) && (!kindFilter || iss.kind === kindFilter);
-      const okParent = subtree ? subtree.has(iss.id) : parentFilter !== TOP_LEVEL || !iss.parent_id;
-      return okStatus && okQ && okFields && okParent;
-    });
-  }, [issues, issueSearch, issueStatusFilter, priorityFilter, kindFilter, parentFilter]);
-  const parentOptions = useMemo(() => {
-    const parents = new Set(issues.map(i => i.parent_id));
-    return issues.filter(i => parents.has(i.id) || i.id === parentFilter)
-      .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
-  }, [issues, parentFilter]);
-  const totals = useMemo(() => issueTotals(issues), [issues]);
-  const tree = issueTree(issues, filteredIssues);
-  const statusLabel = (state: string) => state === "todo" ? "To do" : state.replaceAll("_", " ").replace(/^./, letter => letter.toUpperCase());
+  const agentNames = useMemo(() => new Map(agents.map(a => [a.id, a.name])), [agents]);
   const detail = issues.find(iss => iss.id === detailId);
+  const openTask = tasks.find(task => task.id === openTaskId);
+  const snapperHome = tasks.length && webUrl(tasks[0].url) ? new URL(tasks[0].url).origin : "";
 
-  const renderIssues = (parentId: string): ReactNode => (tree.get(parentId) ?? []).map(iss => {
-    const run = lastRun.get(iss.key);
-    const assigned = iss.assignee_agent_id && agentNames.get(iss.assignee_agent_id);
-    const running = iss.state === "in_progress" && run?.status === "running";
-    const estimate = estimateLabel(iss.estimate_minutes, totals.get(iss.id) ?? 0);
-    return (
-      <li key={iss.id}>
-        <div className="ui-row flex-wrap justify-between border-b-0 max-sm:gap-2">
-          <div className="min-w-0 flex-1 basis-56">
-            <h2 className="text-sm font-semibold">
-              <button type="button" className="line-clamp-2 w-full text-left hover:underline" onClick={() => setDetailId(iss.id)}>{iss.title}</button>
-            </h2>
-            <div className="ui-meta mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>{iss.key}</span>
-              <span>{statusLabel(iss.state)}</span>
-              <PriorityTag value={iss.priority} />
-              <KindTag value={iss.kind} />
-              {estimate && <span>{estimate}</span>}
-              {assigned && <span>{assigned}</span>}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            {run && <button type="button" className="ui-quiet px-0" onClick={() => onOpenAgent(run.agent_id, run.thread_id, iss.key)}>
-              Open conversation <ArrowUpRight size={15} />
-            </button>}
-            {!running && <button type="button" onClick={() => setRunIssueTarget(iss)} className={secondary}>
-              {demoMode ? "Assign work" : "Run agent"}
-            </button>}
-          </div>
-        </div>
-        {tree.has(iss.id) && (
-          <ul aria-label={"Sub-issues of " + iss.key} className="ml-2 divide-y divide-zinc-200 border-t border-l border-zinc-200 pl-4 sm:pl-6 dark:divide-border dark:border-border">
-            {renderIssues(iss.id)}
-          </ul>
-        )}
-      </li>
-    );
-  });
+  const openAgentRef = useRef(onOpenAgent);
+  useLayoutEffect(() => { openAgentRef.current = onOpenAgent; });
+  const openAgent = useCallback((id: string, threadId: string, issueKey: string) => openAgentRef.current(id, threadId, issueKey), []);
+  const openRow = useCallback((row: IssueListRow) => {
+    if (row.issue) setDetailId(row.id);
+    else setOpenTaskId(row.id);
+  }, []);
+  const runRow = useCallback((row: IssueListRow) => setRunIssueTarget(row.issue ?? null), []);
+
+  const chooseProject = (value: string) => {
+    setChosenProject(value);
+    setFilters(current => ({ ...current, group: "", parent: "" }));
+    rememberProject(value);
+  };
+  const clear = () => { setSearch(""); setFilters(NO_FILTERS); chooseProject(""); };
+  const select = (name: keyof Filters, value: string, label: string, all: string, options: [string, string][], width = "sm:w-40") => (
+    <select aria-label={label} className={"ui-field " + width} value={value} onChange={e => setFilters({ ...filters, [name]: e.target.value })}>
+      <option value="">{all}</option>
+      {options.map(([option, text]) => <option key={option} value={option}>{text} ({count(name, option)})</option>)}
+    </select>
+  );
 
   const renderDetail = (iss: IssueRow) => {
     const run = lastRun.get(iss.key);
@@ -429,74 +472,72 @@ export function IssuesView({ issues, agents, projects, threads, runs, onOpenAgen
     <>
       <PageHeader
         title="Issues"
-        actions={
-          <button
-            type="button"
-            onClick={() => setNewIssueOpen(true)}
-            className={primary}
-          >
+        actions={inSnapper ? snapperHome && (
+          <a className={primary} href={snapperHome} target="_blank" rel="noopener noreferrer">Open Snapper <ArrowUpRight size={17} /></a>
+        ) : (
+          <button type="button" onClick={() => setNewIssueOpen(true)} className={primary}>
             <Plus size={17} />
             New issue
           </button>
-        }
+        )}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="workspace-body">
-          {!issues.length ? (
-            <EmptyState title="No issues yet" description="Create an issue to track a task and assign it to an agent." />
-          ) : (
-            <>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div role="group" aria-label="Filter by status" className="flex max-w-full flex-wrap items-center rounded-lg bg-zinc-100 p-1">
-                  {STATUS_TABS.map(tab => (
-                    <button key={tab.id} type="button" aria-pressed={issueStatusFilter === tab.id}
-                      className="min-h-8 rounded-md px-3 text-[13px] font-medium text-zinc-600 hover:text-zinc-950 aria-pressed:bg-white aria-pressed:text-zinc-950 aria-pressed:shadow-xs max-md:min-h-10"
-                      onClick={() => setIssueStatusFilter(tab.id)}>
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2 max-sm:w-full">
-                  <select aria-label="Filter by priority" className="ui-field sm:w-36" value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)}>
-                    <option value="">All priorities</option>
-                    {Object.entries(PRIORITIES).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                  <select aria-label="Filter by type" className="ui-field sm:w-36" value={kindFilter} onChange={e => setKindFilter(e.target.value)}>
-                    <option value="">All types</option>
-                    {Object.entries(KINDS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                  <select aria-label="Filter by parent" className="ui-field sm:w-36" value={parentFilter} onChange={e => setParentFilter(e.target.value)}>
-                    <option value="">All parents</option>
-                    <option value={TOP_LEVEL}>Top level only</option>
-                    {parentOptions.map(i => <option key={i.id} value={i.id}>{i.key} · {i.title}</option>)}
-                  </select>
-                </div>
-                <label className="relative w-full sm:w-60">
-                  <Search aria-hidden="true" size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500" />
-                  <input aria-label="Search issues" type="search" value={issueSearch} onChange={e => setIssueSearch(e.target.value)}
-                    placeholder="Search issues" className="ui-field pl-9" />
-                </label>
-              </div>
-              {!filteredIssues.length ? (
-                <EmptyState title="No matching issues" action={
-                  <button className="ui-secondary" type="button" onClick={() => { setIssueSearch(""); setIssueStatusFilter("all"); setPriorityFilter(""); setKindFilter(""); setParentFilter(""); }}>Clear filters</button>
-                } />
-              ) : (
-                <ul className="ui-list">
-                  {renderIssues("")}
-                </ul>
+          {snapper.isError && <Failure message={snapper.error.message} onRetry={() => void snapper.refetch()} />}
+          {snapper.isPending && <p role="status" className="ui-meta mb-3">Getting Snapper tasks…</p>}
+          {snapper.data && !snapper.data.configured && <p className="ui-meta mb-3">Snapper is not connected. Add SNAPPER_API_TOKEN to Flockr.</p>}
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <select aria-label="Filter by project" className="ui-field sm:w-104" value={project} onChange={e => chooseProject(e.target.value)}>
+              <option value="">All projects ({openCounts.get("")})</option>
+              {projectOptions.map(option => <option key={option.value} value={option.value}>{option.label} ({openCounts.get(option.value) ?? 0})</option>)}
+            </select>
+            {inSnapper && select("group", group, "Filter by group", "All groups", fromSnapper.groups, "sm:w-56")}
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+              {select("status", filters.status, "Filter by status", "All statuses", Object.entries(STATUSES).filter(([value]) => showDone || (value !== "done" && value !== "cancelled")))}
+              {select("priority", filters.priority, "Filter by priority", "All priorities", [...Object.entries(PRIORITIES).map(([value, { label }]): [string, string] => [value, label]), [NONE, "No priority"]])}
+              {select("category", filters.category, "Filter by category", "All categories", [...Object.entries(KINDS).map(([value, { label }]): [string, string] => [value, label]), [NONE, "No category"]])}
+              {!!parentOptions.length && (
+                <select aria-label="Filter by parent" className="ui-field sm:w-40" value={parent} onChange={e => setFilters({ ...filters, parent: e.target.value })}>
+                  <option value="">All parents</option>
+                  <option value={TOP_LEVEL}>Top level only</option>
+                  {parentOptions.map(i => <option key={i.id} value={i.id}>{i.key} · {i.title}</option>)}
+                </select>
               )}
-            </>
+            </div>
+            <label className="relative w-full sm:w-60">
+              <Search aria-hidden="true" size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500" />
+              <input aria-label="Search issues" type="search" value={search} onChange={e => setSearch(e.target.value)}
+                placeholder="Title or number" className="ui-field pl-9" />
+            </label>
+            <label className="flex min-h-10 items-center gap-2 max-md:min-h-11">
+              <input type="checkbox" checked={showDone} onChange={e => {
+                setShowDone(e.target.checked);
+                if (!e.target.checked && (filters.status === "done" || filters.status === "cancelled")) setFilters({ ...filters, status: "" });
+              }} />
+              Show done
+            </label>
+            <span role="status" className="ui-meta ml-auto tabular-nums">{shown.length} {shown.length === 1 ? "issue" : "issues"}</span>
+          </div>
+          {shown.length ? (
+            <IssueList rows={top} children={children} lastRun={lastRun} agentNames={agentNames} totals={totals}
+              onOpen={openRow} onOpenAgent={openAgent} onRun={runRow} runLabel={demoMode ? "Assign work" : "Run agent"} />
+          ) : rows.length ? (
+            <EmptyState title="No matching issues" action={<button className="ui-secondary" type="button" onClick={clear}>Clear filters</button>} />
+          ) : snapper.isPending ? (
+            <LoadingState label="Getting tasks…" />
+          ) : (
+            <EmptyState title="No issues yet" description="Create an issue to track a task and assign it to an agent." />
           )}
         </div>
       </div>
 
       {detail && renderDetail(detail)}
+      {openTask && <SnapperTaskDialog key={openTask.id} task={openTask} onClose={() => setOpenTaskId("")} />}
 
       {newIssueOpen && (
         <NewIssueModal
           issues={issues}
-          projects={projects}
+          projects={snapperProject ? projects.filter(p => p.id !== snapperProject.id) : projects}
           onClose={() => setNewIssueOpen(false)}
           onFlash={onFlash}
         />

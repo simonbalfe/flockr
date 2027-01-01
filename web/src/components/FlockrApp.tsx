@@ -164,6 +164,7 @@ export function FlockrApp() {
     else params.delete("board");
     if (selectedDocPath && (screen === "files" || screen === "skills")) params.set("doc", selectedDocPath);
     else params.delete("doc");
+    if (screen !== "issues") params.delete("project");
     for (const [key, value] of Object.entries({ repo: repo.ref, branch: repo.branch, path: repo.path, view: repo.view, commit: repo.commit })) {
       if (screen === "repos" && repo.ref && value) params.set(key, value);
       else params.delete(key);

@@ -748,6 +748,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/snapper/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 snapper tasks */
+        get: operations["get-api-v1-snapper-tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/snapper/tasks/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 snapper tasks by identifier */
+        get: operations["get-api-v1-snapper-tasks-by-identifier"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spans": {
         parameters: {
             query?: never;
@@ -1802,6 +1836,58 @@ export interface components {
             total_skills: number;
             /** Format: int64 */
             warnings: number;
+        };
+        SnapperComment: {
+            author: string;
+            body: string;
+            created_at: string;
+            id: string;
+        };
+        SnapperPull: {
+            checks: string;
+            ref: string;
+            review: string;
+            state: string | null;
+            title: string | null;
+            url: string;
+        };
+        SnapperTask: {
+            assignee: string | null;
+            category: string | null;
+            due_date: string | null;
+            id: string;
+            identifier: string;
+            kind: string;
+            parent_id: string | null;
+            priority: string | null;
+            status: string;
+            system: string | null;
+            title: string;
+            updated_at: string;
+            url: string;
+        };
+        SnapperTaskResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SnapperTaskResponseBody.json
+             */
+            readonly $schema?: string;
+            comments: components["schemas"]["SnapperComment"][];
+            description: string;
+            pulls: components["schemas"]["SnapperPull"][];
+            task: components["schemas"]["SnapperTask"];
+        };
+        SnapperTasksResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SnapperTasksResponseBody.json
+             */
+            readonly $schema?: string;
+            configured: boolean;
+            fetched_at: string | null;
+            tasks: components["schemas"]["SnapperTask"][];
         };
         Source: {
             harness: string;
@@ -3852,6 +3938,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreSkillGroup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-snapper-tasks": {
+        parameters: {
+            query?: {
+                include_done?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapperTasksResponseBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-snapper-tasks-by-identifier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapperTaskResponseBody"];
                 };
             };
             /** @description Error */

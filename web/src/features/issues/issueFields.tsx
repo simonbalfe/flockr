@@ -57,8 +57,8 @@ export function toHoursInput(minutes: number | null) {
   return minutes ? String(Number((minutes / 60).toFixed(4))) : "";
 }
 
-function childrenByParent(issues: IssueRow[], parentOf: (issue: IssueRow) => string) {
-  const children = new Map<string, IssueRow[]>();
+function childrenByParent<T>(issues: T[], parentOf: (issue: T) => string) {
+  const children = new Map<string, T[]>();
   for (const issue of issues) {
     const parent = parentOf(issue);
     children.set(parent, [...(children.get(parent) ?? []), issue]);
@@ -91,7 +91,7 @@ export function issueTree(all: IssueRow[], shown: IssueRow[]) {
   });
 }
 
-export function subtreeIds(issues: IssueRow[], rootId: string) {
+export function subtreeIds(issues: Pick<IssueRow, "id" | "parent_id">[], rootId: string) {
   const children = childrenByParent(issues, issue => issue.parent_id ?? "");
   const ids = new Set([rootId]);
   for (const id of ids) {

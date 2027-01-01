@@ -34,6 +34,7 @@ Set `POSTGRES_PASSWORD` in `.env` first, then open http://127.0.0.1:8788.
 - **Zero-credential sandboxes (`pkg/sandbox`):** Per-agent `sbx` Firecracker microVMs (or local Docker) that auto-clone the selected repo and branch (`owner/repo@branch`).
 - **Shared docs, skills, and MCP gateway (`core.*`):** Markdown docs and skills in Postgres, plus repo browsing and branch listing (`git.*`).
 - **Built-in OpenTelemetry tracing:** Nested `gen_ai.*` spans in `actors.spans` with a waterfall inspector.
+- **Snapper tasks, read only (`/api/v1/snapper/tasks`):** set `SNAPPER_API_TOKEN` in Flockr's secrets or `.env` to read tasks live from [Snapper](https://snapper.sh). `SNAPPER_URL` points at another install. Nothing is stored or written back.
 
 ## Skills over MCP
 
@@ -105,7 +106,7 @@ Set `FLOCKR_CONFIG_REPOS` to the registered repositories that hold your agent se
 - **Agent config** links to their rules, subagents, hooks, scripts, settings, Herdr and server files, found by folder and file names (`internal/api/agent_config.go`), and to Skills.
 - They are marked and listed first under Repositories, read straight from the remote rather than an agent sandbox, and keep their full history. Other repositories keep the last 1000 commits.
 - Every repository has History: recent commits, each commit's diff, and one file's history.
-- There is no sign-in, so these pages rely on the private network like the rest of Flockr. File, history and agent config endpoints also refuse browser requests from other sites.
+- There is no sign-in, so these pages rely on the private network like the rest of Flockr. Everything under `/api/v1/` and the `/git/` proxy also refuses browser requests from other sites. Callers that send no `Origin`, such as the CLI and agents, are not affected.
 
 ## Repositories agents cannot write to
 

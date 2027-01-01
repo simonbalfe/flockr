@@ -111,6 +111,18 @@ const previewPulls = ["Improve the mobile checkout layout", "Add order totals to
   html_url: `https://github.com/demo/shop/pull/${42 - index}`,
 }));
 
+const previewSnapperTasks = ([
+  ["SNP-1", "Online shop", "in_progress", "project", null, "High", null],
+  ["SNP-2", "Fix checkout totals on small screens", "in_progress", "task", "s1", "Critical", "Bug"],
+  ["SNP-3", "Cache product images", "todo", "task", "s1", "Medium", "Performance"],
+  ["SNP-4", "Rotate the payment webhook secret", "backlog", "task", "s1", "High", "Security"],
+  ["SNP-5", "Remove the old receipt template", "done", "task", "s1", "Low", "Tech debt"],
+] as const).map(([identifier, title, status, kind, parent_id, priority, category], index) => ({
+  id: "s" + (index + 1), identifier, title, status, kind, parent_id, priority, category,
+  system: "Shop", assignee: index % 2 ? "Casey" : "Avery", due_date: null,
+  updated_at: new Date(Date.now() - index * 3600000).toISOString(), url: "https://example.invalid/tasks/" + identifier,
+}));
+
 const previewRepoFiles: Record<string, string> = {
   "README.md": "# Demo shop\n\nMinimal storefront checkout service.\n\n```bash\nbun run dev\n```\n\n```go\nfunc main() {\n\tlog.Println(\"listening on :8080\")\n}\n```\n",
   "src/checkout.ts": "export interface CartItem {\n  sku: string;\n  quantity: number;\n  unitCents: number;\n}\n\nexport function calculateTotal(items: CartItem[], taxRate = 0.08): number {\n  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0);\n  return Math.round(subtotal * (1 + taxRate));\n}\n",
@@ -127,6 +139,19 @@ export const appFetch = async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (pathname === "/api/models") {
     const provider = previewProviders.find(p => p.id === searchParams.get("provider"));
     return Response.json(provider?.models.map(name => ({ id: provider.id + "/" + name, name })) ?? []);
+  }
+  if (pathname === "/api/v1/snapper/tasks") {
+    const includeDone = searchParams.get("include_done") === "true";
+    return Response.json({ configured: true, fetched_at: now, tasks: previewSnapperTasks.filter(t => includeDone || t.status !== "done") });
+  }
+  if (pathname.startsWith("/api/v1/snapper/tasks/")) {
+    const task = previewSnapperTasks.find(t => pathname.endsWith("/" + t.identifier));
+    if (!task) return Response.json({ detail: "Task not found" }, { status: 404 });
+    return Response.json({
+      task, description: "Check the order summary at **phone width** and confirm the totals.",
+      pulls: [{ ref: "demo/shop#42", url: previewPulls[0].html_url, title: previewPulls[0].title, state: "open", review: "approved", checks: "passing" }],
+      comments: [{ id: "c1", author: "Casey", body: "Totals look right with the sample orders.", created_at: now }],
+    });
   }
   if (pathname === "/api/v1/pulls") return Response.json({ pulls: previewPulls });
   if (pathname.startsWith("/api/v1/repos/") && pathname.endsWith("/pulls")) {
