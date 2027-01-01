@@ -40,12 +40,34 @@ func TestSnapperReader(t *testing.T) {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
-			out = map[string]any{"users": []any{map[string]any{"id": "user_kim", "name": "Kim", "email": "kim@example.com", "handle": "kim"}}, "former": []any{map[string]any{"id": "user_sam", "name": "Sam"}}}
+			out = map[string]any{"users": []any{map[string]any{"id": "user_kim", "name": "Kim", "email": "kim@example.com", "handle": "kim"}}, "former": []any{map[string]any{"id": "user_sam", "name": "Sam"}}, "agents": []any{map[string]any{"id": "agent_1", "userId": "user_kim", "name": "codex"}}}
 		case r.URL.Path == "/api/ops/task.list" && in["cursor"] == nil:
 			lists.Add(1)
 			out = map[string]any{"summary": "", "tasks": []any{first}, "nextCursor": "page2"}
 		case r.URL.Path == "/api/ops/task.list":
-			out = map[string]any{"summary": "", "tasks": []any{row("TSK-2", "done", map[string]any{"assigneeId": "user_kim"})}, "nextCursor": nil}
+			blocked := func(identifier, kind, by string) map[string]any {
+				return row(identifier, "in_progress", map[string]any{"assigneeAgentId": "agent_1", "blockKind": kind, "blockReason": "Which list?", "blockedBy": by, "blockedAt": "2026-12-03T00:00:00.000Z"})
+			}
+			out = map[string]any{"summary": "", "tasks": []any{
+				row("TSK-2", "done", map[string]any{"assigneeId": "user_kim"}),
+				blocked("TSK-3", "needs_input", "user_kim"),
+				blocked("TSK-4", "edited", "user_kim"),
+				blocked("TSK-5", "needs_input", "user_sam"),
+				blocked("TSK-6", "needs_input", "user_kim"),
+			}, "nextCursor": nil}
+		case r.URL.Path == "/api/ops/me.get":
+			out = map[string]any{"userId": "user_kim", "workspace": map[string]any{"slug": "acme"}}
+		case r.URL.Path == "/api/ops/approval.list":
+			approval := func(id, op, status, expires string, input map[string]any) map[string]any {
+				return map[string]any{"id": id, "agentName": "codex", "op": op, "input": input, "summary": "Codex asks " + id, "detail": strings.Repeat("d", 5000), "status": status, "createdAt": "2026-12-02T00:00:00.000Z", "expiresAt": expires}
+			}
+			later := "2999-01-01T00:00:00.000Z"
+			out = map[string]any{"summary": "", "approvals": []any{
+				approval("apr_question", "approval.ask", "waiting", later, map[string]any{"task": "TSK-6", "action": "Pick a list", "options": []any{map[string]any{"label": "Trial", "says": "a"}, map[string]any{"label": "All", "says": "b"}}}),
+				approval("apr_held", "task.archive", "waiting", later, map[string]any{"task": "tsk-1", "payload": "raw-input"}),
+				approval("apr_answered", "task.archive", "used", later, map[string]any{}),
+				approval("apr_expired", "task.archive", "waiting", "2026-01-01T00:00:00.000Z", map[string]any{}),
+			}}
 		case r.URL.Path == "/api/ops/task.get":
 			out = map[string]any{"summary": "", "task": first, "children": []any{}, "docs": []any{}, "pulls": []any{map[string]any{"ref": "a/b#1", "url": "https://github.com/a/b/pull/1", "title": nil, "state": "open", "review": "waiting", "checks": "passing", "how": "named", "miss": nil, "readAt": nil}}}
 		case r.URL.Path == "/api/ops/comment.list":
@@ -112,13 +134,43 @@ func TestSnapperReader(t *testing.T) {
 	code, body = get(s, "/api/v1/snapper/tasks/TSK-1")
 	check(code, body, 200, `"description":"Steps"`, `"title":null`, `"checks":"passing"`, `"author":"Sam"`)
 
+	code, body = get(s, "/api/v1/snapper/decisions")
+	check(code, body, 200, `"configured":true`)
+	var waiting SnapperDecisionsResponse
+	if err := json.Unmarshal([]byte(body), &waiting.Body); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range waiting.Body.Decisions {
+		got = append(got, d.Source+" "+d.Title+" "+d.URL[len(fake.URL):])
+		if len([]rune(d.Context)) > snapperContextRunes+1 {
+			t.Fatalf("context not cut: %d", len(d.Context))
+		}
+	}
+	want := "Snapper TSK-6: Pick a list /w/acme/inbox?open=apr_question, Snapper TSK-1: Codex asks apr_held /w/acme/inbox?open=apr_held, Snapper TSK-3: Fix · it /w/acme/t/TSK-3"
+	if strings.Join(got, ", ") != want || lists.Load() != 1 || strings.Contains(body, "raw-input") {
+		t.Fatalf("lists=%d got %v", lists.Load(), got)
+	}
+	check(code, body, 200, `"options":["Trial","All"]`, `"recommended":"Trial"`, `"asked_by":"codex"`)
+
+	t.Setenv("SNAPPER_API_TOKEN", "")
+	code, body = get(&Server{}, "/api/v1/snapper/decisions")
+	check(code, body, 200, `"configured":false`, `"decisions":[]`)
+	t.Setenv("SNAPPER_API_TOKEN", "bad")
+	code, body = get(&Server{}, "/api/v1/snapper/decisions")
+	check(code, body, 502, "refused the token")
+	if strings.Contains(body, "secret body") || strings.Contains(body, "Bearer") {
+		t.Fatalf("leaked upstream detail: %s", body)
+	}
+	t.Setenv("SNAPPER_API_TOKEN", "good")
+
 	usersDown.Store(true)
 	code, body = get(&Server{}, "/api/v1/snapper/tasks")
 	check(code, body, 200, "TSK-1", `"assignee":null`)
 	usersDown.Store(false)
 
 	handler := (&Server{}).Handler()
-	for _, path := range []string{"/api/v1/integrations", "/api/v1/integrations/detect", "/api/v1/integrations/x", "/api/v1/secrets/sync", "/api/v1/git/orgs", "/api/v1/repos", "/api/v1/pulls", "/api/v1/agents/a/messages", "/api/v1/threads/t/messages", "/api/v1/boards/b/posts", "/api/v1/issues", "/api/v1/decisions/d/resolve", "/api/v1/events", "/api/v1/shapes", "/git/_/github/a/b.git/git-receive-pack", "/api/v1/snapper/tasks"} {
+	for _, path := range []string{"/api/v1/integrations", "/api/v1/integrations/detect", "/api/v1/integrations/x", "/api/v1/secrets/sync", "/api/v1/git/orgs", "/api/v1/repos", "/api/v1/pulls", "/api/v1/agents/a/messages", "/api/v1/threads/t/messages", "/api/v1/boards/b/posts", "/api/v1/issues", "/api/v1/decisions/d/resolve", "/api/v1/events", "/api/v1/shapes", "/git/_/github/a/b.git/git-receive-pack", "/api/v1/snapper/tasks", "/api/v1/snapper/decisions"} {
 		for _, origin := range []string{"https://other.example", "null", "", "https://flockr.example.com", "wails://wails"} {
 			req := httptest.NewRequest(http.MethodOptions, path, nil)
 			req.Host = "flockr.example.com"
@@ -139,5 +191,7 @@ func TestSnapperReader(t *testing.T) {
 
 	delay.Store(int64(300 * time.Millisecond))
 	code, body = get(&Server{snapperTimeout: 20 * time.Millisecond}, "/api/v1/snapper/tasks")
+	check(code, body, 502, "did not answer in time")
+	code, body = get(&Server{snapperTimeout: 20 * time.Millisecond}, "/api/v1/snapper/decisions")
 	check(code, body, 502, "did not answer in time")
 }

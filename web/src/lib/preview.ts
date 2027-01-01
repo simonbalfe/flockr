@@ -140,6 +140,7 @@ export const appFetch = async (input: RequestInfo | URL, init?: RequestInit): Pr
     const provider = previewProviders.find(p => p.id === searchParams.get("provider"));
     return Response.json(provider?.models.map(name => ({ id: provider.id + "/" + name, name })) ?? []);
   }
+  if (pathname === "/api/v1/snapper/decisions") return Response.json({ configured: false, fetched_at: null, decisions: [] });
   if (pathname === "/api/v1/snapper/tasks") {
     const includeDone = searchParams.get("include_done") === "true";
     return Response.json({ configured: true, fetched_at: now, tasks: previewSnapperTasks.filter(t => includeDone || t.status !== "done") });

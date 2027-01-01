@@ -35,6 +35,7 @@ Set `POSTGRES_PASSWORD` in `.env` first, then open http://127.0.0.1:8788.
 - **Shared docs, skills, and MCP gateway (`core.*`):** Markdown docs and skills in Postgres, plus repo browsing and branch listing (`git.*`).
 - **Built-in OpenTelemetry tracing:** Nested `gen_ai.*` spans in `actors.spans` with a waterfall inspector.
 - **Snapper tasks, read only (`/api/v1/snapper/tasks`):** set `SNAPPER_API_TOKEN` in Flockr's secrets or `.env` to read tasks live from [Snapper](https://snapper.sh). `SNAPPER_URL` points at another install. Nothing is stored or written back.
+- **Snapper decisions in the Inbox, read only (`/api/v1/snapper/decisions`):** with the same token, what waits for you in Snapper (approvals, questions and blocked tasks) shows beside Flockr's decisions. You answer it in Snapper.
 
 ## Skills over MCP
 

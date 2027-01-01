@@ -748,6 +748,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/snapper/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 snapper decisions */
+        get: operations["get-api-v1-snapper-decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/snapper/tasks": {
         parameters: {
             query?: never;
@@ -1460,6 +1477,17 @@ export interface components {
              */
             type: string;
         };
+        ExternalDecision: {
+            asked_at: string;
+            asked_by: string | null;
+            context: string;
+            id: string;
+            options: string[];
+            recommended: string | null;
+            source: string;
+            title: string;
+            url: string;
+        };
         GitOrg: {
             /**
              * Format: uri
@@ -1842,6 +1870,17 @@ export interface components {
             body: string;
             created_at: string;
             id: string;
+        };
+        SnapperDecisionsResponseBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SnapperDecisionsResponseBody.json
+             */
+            readonly $schema?: string;
+            configured: boolean;
+            decisions: components["schemas"]["ExternalDecision"][];
+            fetched_at: string | null;
         };
         SnapperPull: {
             checks: string;
@@ -3938,6 +3977,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreSkillGroup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-snapper-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapperDecisionsResponseBody"];
                 };
             };
             /** @description Error */

@@ -83,7 +83,8 @@ type Server struct {
 	activeRuns             map[string]activeRunHandle
 	depsCacheUploadMu      sync.Mutex
 	depsCacheUploading     map[string]bool
-	snapper                snapperState
+	snapper                snapperCache[snapperList]
+	snapperWaiting         snapperCache[snapperWaiting]
 	snapperTimeout         time.Duration
 }
 

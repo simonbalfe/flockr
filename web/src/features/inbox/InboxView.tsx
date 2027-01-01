@@ -1,13 +1,18 @@
 import { MessageResponse } from "../../components/ai-elements/message";
+import { Failure, Markdown } from "../issues/SnapperTaskDialog";
+import { webUrl } from "../issues/snapper";
+import type { ExternalDecision, ExternalDecisions } from "./externalDecisions";
+import type { ReactNode } from "react";
 import { demoMode, useDemo } from "../issues/useWorkDemo";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/v1";
-import { CircleAlert } from "lucide-react";
-import { EmptyState, PageHeader, SectionTitle } from "../../components/app-kit";
+import { ArrowUpRight, CircleAlert } from "lucide-react";
+import { EmptyState, LoadingState, PageHeader, SectionTitle } from "../../components/app-kit";
 import type { DecisionRow } from "../../db/collections";
 
 export interface InboxViewProps {
   decisions: DecisionRow[];
+  external: ExternalDecisions;
   onFlash: (msg: string) => void;
 }
 
@@ -38,7 +43,36 @@ function parseDecisionOptions(options: string[] | string): string[] {
   return [];
 }
 
-export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFlash: (msg: string) => void }) {
+const Source = ({ name }: { name: string }) => (
+  <span className="mb-1 inline-block rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-600">{name}</span>
+);
+
+function Details({ children }: { children: ReactNode }) {
+  return (
+    <details className="mt-1 max-w-prose">
+      <summary className="cursor-pointer py-2 font-medium text-zinc-600 hover:text-zinc-950">Decision details</summary>
+      {children}
+    </details>
+  );
+}
+
+function External({ decision: d }: { decision: ExternalDecision }) {
+  const url = webUrl(d.url);
+  return (
+    <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
+      <Source name={d.source} />
+      <h3 className="font-semibold">{d.title}</h3>
+      {d.asked_by && <p className="ui-meta">Asked by {d.asked_by}</p>}
+      {d.context && <Details><Markdown base={d.url}>{d.context}</Markdown></Details>}
+      {!!d.options.length && <ul className="mt-2 list-disc pl-5">
+        {d.options.map(opt => <li key={opt}>{opt}{opt === d.recommended && <span className="font-semibold"> (recommended)</span>}</li>)}
+      </ul>}
+      {url && <a className="ui-secondary mt-2 max-sm:w-full" href={url} target="_blank" rel="noopener noreferrer">Answer in {d.source} <ArrowUpRight size={15} /></a>}
+    </div>
+  );
+}
+
+export function Decision({ decision: d, source, onFlash }: { decision: DecisionRow; source?: string; onFlash: (msg: string) => void }) {
   const demo = useDemo();
   const resolveDecisionMut = useMutation({
     mutationFn: async (input: { id: string; chosen: string }) => {
@@ -57,11 +91,9 @@ export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFl
   const options = parseDecisionOptions(d.options);
   return (
     <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
+      {source && <Source name={source} />}
       <h3 className="font-semibold">{d.title}</h3>
-      {d.context && <details className="mt-1 max-w-prose">
-        <summary className="cursor-pointer py-2 font-medium text-zinc-600 hover:text-zinc-950">Decision details</summary>
-        <MessageResponse mode="static" className="leading-relaxed">{d.context}</MessageResponse>
-      </details>}
+      {d.context && <Details><MessageResponse mode="static" className="leading-relaxed">{d.context}</MessageResponse></Details>}
       {resolveDecisionMut.isSuccess ? <p role="status">Resolved · {resolveDecisionMut.variables.chosen}</p> :
         <div className="mt-2 flex flex-wrap gap-2 max-sm:flex-col">
           {!options.length && <p role="alert">Options unavailable. Refresh before deciding.</p>}
@@ -78,24 +110,27 @@ export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFl
   );
 }
 
-export function InboxView({ decisions, onFlash }: InboxViewProps) {
+export function InboxView({ decisions, external, onFlash }: InboxViewProps) {
+  const tag = external.items.length ? "Flockr" : undefined;
+  const rows = [
+    ...decisions.map(d => ({ key: d.id, at: Date.parse(d.created_at), node: <Decision key={d.id} decision={d} source={tag} onFlash={onFlash} /> })),
+    ...external.items.map(d => ({ key: d.source + d.id, at: Date.parse(d.asked_at), node: <External key={d.source + d.id} decision={d} /> })),
+  ].sort((a, b) => a.at - b.at);
   return (
     <>
       <PageHeader title="Inbox" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="workspace-body">
-          {decisions.length === 0 ? (
-            <EmptyState title="No decisions waiting" description="Agent requests will appear here." />
-          ) : (
+          {external.error && <Failure message={external.error} onRetry={external.retry} />}
+          {rows.length ? (
             <section>
-              <SectionTitle count={decisions.length}>
+              <SectionTitle count={rows.length}>
                 <CircleAlert className="text-amber-700" size={18} />Needs you
               </SectionTitle>
-              <div className="ui-list">
-                {decisions.map(d => <Decision key={d.id} decision={d} onFlash={onFlash} />)}
-              </div>
+              <div className="ui-list">{rows.map(row => row.node)}</div>
             </section>
-          )}
+          ) : external.pending ? <LoadingState label="Getting decisions…" />
+            : !external.error && <EmptyState title="No decisions waiting" description="Agent requests will appear here." />}
         </div>
       </div>
     </>

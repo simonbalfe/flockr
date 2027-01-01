@@ -40,7 +40,7 @@ const resolveFrom = (base: string) => (url: string) => {
   }
 };
 
-function Markdown({ base, children }: { base: string; children: string }) {
+export function Markdown({ base, children }: { base: string; children: string }) {
   return <div><MessageResponse mode="static" className="leading-relaxed" urlTransform={resolveFrom(base)} components={COMPONENTS}>{children}</MessageResponse></div>;
 }
 

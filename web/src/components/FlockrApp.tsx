@@ -7,6 +7,7 @@ import { decodeSpanAttrs, type ScreenId } from "../lib/flockr-helpers";
 import { buildSkills, isSkillPath } from "../lib/skills";
 import { useFlockrData } from "../lib/use-flockr-data";
 import { useFlockrEvents } from "../lib/use-flockr-events";
+import { useExternalDecisions } from "../features/inbox/externalDecisions";
 import { NewAgentModal } from "../features/agents/NewAgentModal";
 import { LoadingState } from "./app-kit";
 import { CommandPalette } from "./CommandPalette";
@@ -141,6 +142,7 @@ export function FlockrApp() {
   const demo = useWorkDemo(source);
   const data = demo.data;
   const events = useFlockrEvents(qc);
+  const external = useExternalDecisions();
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -263,7 +265,7 @@ export function FlockrApp() {
         screen={screen}
         onSelectScreen={selectScreen}
         onOpenCommandPalette={() => setCmdOpen(true)}
-        decisionsCount={data.decisions.length}
+        decisionsCount={data.decisions.length + external.items.length}
         boards={data.boards}
         selectedBoardId={selectedBoardId}
         onSelectBoard={(boardId) => {
@@ -318,7 +320,7 @@ export function FlockrApp() {
               onFlash={flash}
             />
           )}
-          {screen === "inbox" && <InboxView decisions={data.decisions} onFlash={flash} />}
+          {screen === "inbox" && <InboxView decisions={data.decisions} external={external} onFlash={flash} />}
           {screen === "issues" && (
             <IssuesView
               issues={data.issues}
