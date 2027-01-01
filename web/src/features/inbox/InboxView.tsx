@@ -284,7 +284,9 @@ export function Decision({ decision: d, source, onFlash }: { decision: DecisionR
 
   const decisionKey = formatDecisionKey(d.number);
   const brief = parseDecisionBrief(d.brief);
-  const externalWrite = brief?.external_write?.trim();
+  const externalWrite = brief?.external_write?.trim() ?? "";
+  const externalWriteIsNone = externalWrite.toLowerCase() === "none";
+  const externalWriteYes = externalWrite !== "" && !externalWriteIsNone;
   const optionItems: DecisionOptionDetail[] = brief?.options?.length
     ? brief.options
     : parseDecisionOptions(d.options).map(label => ({
@@ -315,14 +317,14 @@ export function Decision({ decision: d, source, onFlash }: { decision: DecisionR
 
       {brief != null && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          {externalWrite ? (
+          {externalWriteYes ? (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
               <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
               <span>Changes something outside? Yes: {externalWrite}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-              <span>Changes something outside? No</span>
+              <span>Changes something outside? {externalWriteIsNone ? "No" : "Not stated"}</span>
             </span>
           )}
         </div>

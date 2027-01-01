@@ -393,71 +393,170 @@ func TestDecisionAskStructuredBriefAndValidation(t *testing.T) {
 	optE := map[string]any{"label": "E", "does": "Does E", "follows": "Follows E"}
 	for name, args := range map[string]map[string]any{
 		"missing recommended": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(map[string]any{"label": "A", "does": "d", "follows": "f"}, optB),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(map[string]any{"label": "A", "does": "d", "follows": "f"}, optB),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"multiple recommended": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(optA, map[string]any{"label": "B", "does": "d", "follows": "f", "recommended": true}),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(optA, map[string]any{"label": "B", "does": "d", "follows": "f", "recommended": true}),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"recommended not first": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(optB, optA),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(optB, optA),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"more than 4 options": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(optA, optB, optC, optD, optE),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(optA, optB, optC, optD, optE),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"missing does": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(map[string]any{"label": "A", "follows": "f", "recommended": true}, optB),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(map[string]any{"label": "A", "follows": "f", "recommended": true}, optB),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"missing follows": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(map[string]any{"label": "A", "does": "d", "recommended": true}, optB),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(map[string]any{"label": "A", "does": "d", "recommended": true}, optB),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"missing summary": {
-			"title":   "Q",
-			"options": validOpts(optA, optB),
-			"risks":   "R",
-			"undo":    "U",
+			"title":          "Q",
+			"external_write": "none",
+			"options":        validOpts(optA, optB),
+			"risks":          "R",
+			"undo":           "U",
 		},
 		"missing risks": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(optA, optB),
-			"undo":    "U",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(optA, optB),
+			"undo":           "U",
 		},
 		"missing undo": {
-			"title":   "Q",
-			"summary": "S",
-			"options": validOpts(optA, optB),
-			"risks":   "R",
+			"title":          "Q",
+			"summary":        "S",
+			"external_write": "none",
+			"options":        validOpts(optA, optB),
+			"risks":          "R",
 		},
 	} {
 		if out := mustCallMCPTool(t, ts.URL, "decision_ask", args, nil); !out.isError {
 			t.Errorf("%s was accepted: %s", name, out.text)
 		}
 	}
+
+	for _, tc := range []struct {
+		name  string
+		brief map[string]any
+	}{
+		{
+			name: "omitted",
+			brief: map[string]any{
+				"summary": "S",
+				"options": validOpts(optA, optB),
+				"risks":   "R",
+				"undo":    "U",
+			},
+		},
+		{
+			name: "whitespace",
+			brief: map[string]any{
+				"summary":        "S",
+				"external_write": "   ",
+				"options":        validOpts(optA, optB),
+				"risks":          "R",
+				"undo":           "U",
+			},
+		},
+	} {
+		mcpArgs := map[string]any{
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(optA, optB),
+			"risks":   "R",
+			"undo":    "U",
+		}
+		if ext, ok := tc.brief["external_write"]; ok {
+			mcpArgs["external_write"] = ext
+		}
+		out := mustCallMCPTool(t, ts.URL, "decision_ask", mcpArgs, nil)
+		if !out.isError || !strings.Contains(out.text, "external_write") || !strings.Contains(out.text, `"none"`) {
+			t.Errorf("MCP missing external_write (%s): got %+v", tc.name, out)
+		}
+		reqBody, _ := json.Marshal(map[string]any{
+			"title":   "Q",
+			"options": []string{"A", "B"},
+			"brief":   tc.brief,
+		})
+		httpStatus, httpBody := a.call(http.MethodPost, "/api/v1/decisions", string(reqBody))
+		var httpErr struct {
+			Detail string `json:"detail"`
+		}
+		if err := json.Unmarshal(httpBody, &httpErr); err != nil {
+			t.Errorf("HTTP missing external_write (%s): bad JSON %d %s: %v", tc.name, httpStatus, httpBody, err)
+			continue
+		}
+		if httpStatus != http.StatusBadRequest || !strings.Contains(httpErr.Detail, "external_write") || !strings.Contains(httpErr.Detail, `"none"`) {
+			t.Errorf("HTTP missing external_write (%s): got %d %s", tc.name, httpStatus, httpBody)
+		}
+	}
+
 	if open, err := a.srv.PG.ListOpenDecisions(context.Background()); err != nil || len(open) != 1 || open[0].Number != 1 {
+		t.Fatalf("unexpected open decisions after rejected calls: %v %v", open, err)
+	}
+
+	for _, rawExt := range []string{"none", "None"} {
+		noneAsked := mustCallMCPTool(t, ts.URL, "decision_ask", map[string]any{
+			"title":          "Internal decision " + rawExt,
+			"summary":        "S",
+			"external_write": rawExt,
+			"options":        validOpts(optA, optB),
+			"risks":          "R",
+			"undo":           "U",
+		}, nil).decision(t)
+		noneStatus, noneBody := a.call(http.MethodGet, "/api/v1/decisions/"+noneAsked.ID, "")
+		var noneGot decisionRowReply
+		if err := json.Unmarshal(noneBody, &noneGot); err != nil {
+			t.Fatal(err)
+		}
+		if noneStatus != http.StatusOK || noneGot.Brief == nil || noneGot.Brief.ExternalWrite != "none" {
+			t.Fatalf("external_write %q returned %d: %s", rawExt, noneStatus, noneBody)
+		}
+	}
+
+	legacyAsked := askDecision(t, ts.URL)
+	legacyStatus, legacyBody := a.call(http.MethodGet, "/api/v1/decisions/"+legacyAsked.ID, "")
+	var legacyGot decisionRowReply
+	if err := json.Unmarshal(legacyBody, &legacyGot); err != nil {
+		t.Fatal(err)
+	}
+	if legacyStatus != http.StatusOK || legacyGot.Brief != nil {
+		t.Fatalf("legacy decision returned %d: %s", legacyStatus, legacyBody)
+	}
+
+	if open, err := a.srv.PG.ListOpenDecisions(context.Background()); err != nil || len(open) != 4 || open[0].Number != legacyAsked.Number {
 		t.Fatalf("unexpected open decisions: %v %v", open, err)
 	}
 }

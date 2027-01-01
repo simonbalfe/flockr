@@ -63,7 +63,7 @@ Any agent connected to `/mcp`, such as Claude Code in a terminal, can ask you a 
 
 | Tool | Does |
 |---|---|
-| `decision_ask` | Files a question with the structured brief fields (`title`, `summary`, `external_write`, `options` with `label`, `does`, `follows`, `recommended`, `destructive`, `risks`, `undo`, optional `context`, and optional static HTML `diagram`) and returns its `D-<number>` key and UUID. Legacy callers sending `title`, `context`, and string `options` continue to work |
+| `decision_ask` | Files a question with the structured brief fields (`title`, `summary`, `external_write`, `options` with `label`, `does`, `follows`, `recommended`, `destructive`, `risks`, `undo`, optional `context`, and optional static HTML `diagram`) and returns its `D-<number>` key and UUID. When giving a brief, `external_write` is required: name the exact system or customer pages changed, or `"none"`. Legacy callers sending `title`, `context`, and string `options` continue to work |
 | `decision_answer` | Takes the `D-<number>` key or UUID and stays open until you choose. Returns `resolved` with the option and time, or `open` at the time limit, to call again. `wait_seconds: 0` only looks |
 
 - **Keys:** every decision gets a permanent `D-<number>` key alongside its UUID, accepted by `GET /api/v1/decisions/{id}`, `POST /api/v1/decisions/{id}/resolve`, `decision_answer`, and `flockr decisions show|resolve <id>`.

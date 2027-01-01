@@ -33,8 +33,8 @@ const (
 	mcpDecisionSentence = "To ask the person something only they can decide, call decision_ask, then decision_answer to wait for their choice."
 
 	decisionAskDescription = "Ask the person who runs this Flockr a question. It appears in their Decision Inbox as buttons, one per option, written so they can decide in 10 seconds by sight or voice. " +
-		"Write title (one short line), summary (1 or 2 plain sentences on what needs deciding and why), options (2 to 4 choices with short label, one-line does, one-line follows including cost, and exactly one option marked recommended: true and listed first), risks (1 or 2 plain lines on what could go wrong), and undo (1 or 2 plain lines on how to undo it). " +
-		"Leave external_write empty if nothing outside changes; otherwise name the exact client or external system. Put optional longer background markdown in context and optional visuals in diagram. " +
+		"Write title (one short line), summary (1 or 2 plain sentences on what needs deciding and why), external_write (required with a brief: name the exact system or customer pages changed, such as Acme's HubSpot or customers' live pages, or write \"none\" if nothing outside changes), options (2 to 4 choices with short label, one-line does, one-line follows including cost, and exactly one option marked recommended: true and listed first), risks (1 or 2 plain lines on what could go wrong), and undo (1 or 2 plain lines on how to undo it). " +
+		"Put optional longer background markdown in context and optional visuals in diagram. " +
 		"Use it only for what a person must decide, and look up everything else yourself. Returns the decision key (such as D-12) and id at once; pass either to decision_answer to get their choice. " +
 		"Keep working on everything that does not depend on the answer. Never resolve your own question. " +
 		"The inbox does not record who pressed the button, so an answer is a choice, not proof of approval: " +
@@ -151,12 +151,13 @@ func toDecisions(items []sqlcgen.WorkDecision) []Decision {
 
 func normalizeExternalWrite(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	switch strings.ToLower(trimmed) {
-	case "", "none", "no", "n/a", "nothing":
+	if trimmed == "" {
 		return ""
-	default:
-		return trimmed
 	}
+	if strings.EqualFold(trimmed, "none") {
+		return "none"
+	}
+	return trimmed
 }
 
 func validateAndNormalizeBrief(brief *DecisionBrief) (*DecisionBrief, []string, error) {
@@ -168,6 +169,12 @@ func validateAndNormalizeBrief(brief *DecisionBrief) (*DecisionBrief, []string, 
 		ExternalWrite: normalizeExternalWrite(brief.ExternalWrite),
 		Risks:         strings.TrimSpace(brief.Risks),
 		Undo:          strings.TrimSpace(brief.Undo),
+	}
+	if normalized.Summary == "" && normalized.ExternalWrite == "" && len(brief.Options) == 0 && normalized.Risks == "" && normalized.Undo == "" {
+		return nil, nil, nil
+	}
+	if normalized.ExternalWrite == "" {
+		return nil, nil, fmt.Errorf("external_write is required in a brief: name the exact system or customer pages changed, or write \"none\"")
 	}
 	if utf8.RuneCountInString(normalized.Summary) > decisionMaxSummaryRunes {
 		return nil, nil, fmt.Errorf("summary exceeds maximum length of %d characters", decisionMaxSummaryRunes)
@@ -231,9 +238,6 @@ func validateAndNormalizeBrief(brief *DecisionBrief) (*DecisionBrief, []string, 
 		normalized.Options = opts
 		return &normalized, labels, nil
 	}
-	if normalized.Summary == "" && normalized.ExternalWrite == "" && normalized.Risks == "" && normalized.Undo == "" {
-		return nil, nil, nil
-	}
 	return &normalized, nil, nil
 }
 
@@ -247,7 +251,7 @@ func decisionToolDefs() []map[string]any {
 				"properties": map[string]any{
 					"title":          map[string]any{"type": "string", "description": "The question in one short line (max 100 chars)"},
 					"summary":        map[string]any{"type": "string", "description": "In short: 1 or 2 plain sentences explaining what needs deciding and why (max 280 chars)"},
-					"external_write": map[string]any{"type": "string", "description": "Changes something outside? Leave empty if nothing outside changes; otherwise name the exact client or external system, such as Acme's HubSpot (max 120 chars)"},
+					"external_write": map[string]any{"type": "string", "description": "Changes something outside? Required with a brief. Name the exact system or customer pages changed (such as Acme's HubSpot or customers' live pages), or write \"none\" if nothing outside changes (max 120 chars)"},
 					"options": map[string]any{
 						"type":        "array",
 						"minItems":    2,
@@ -270,7 +274,7 @@ func decisionToolDefs() []map[string]any {
 					"context": map[string]any{"type": "string", "description": "More detail: optional longer background in clean markdown (headings, bold, lists, tables, links, code; no raw HTML), shown closed by default"},
 					"diagram": map[string]any{"type": "string", "description": "Optional, only for complex decisions where a visual helps. A self-contained static HTML/CSS/SVG diagram (up to 256 KB), rendered in a sandboxed iframe with no JavaScript"},
 				},
-				"required": []string{"title", "summary", "options", "risks", "undo"},
+				"required": []string{"title", "summary", "external_write", "options", "risks", "undo"},
 			},
 		},
 		{

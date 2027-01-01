@@ -946,7 +946,12 @@ async function main(): Promise<void> {
           const hasBrief = Boolean(summary || externalWrite || risks || undo || briefOptions.length);
           if (hasBrief) {
             if (summary) lines.push(`In short: ${summary}`);
-            lines.push(`Changes something outside: ${externalWrite ? `Yes: ${externalWrite}` : "No"}`);
+            const externalWriteText = !externalWrite
+              ? "Not stated"
+              : externalWrite.toLowerCase() === "none"
+                ? "No"
+                : `Yes: ${externalWrite}`;
+            lines.push(`Changes something outside: ${externalWriteText}`);
             if (briefOptions.length) {
               lines.push("Options:");
               briefOptions.forEach((opt, idx) => {
