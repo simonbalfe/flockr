@@ -21,20 +21,22 @@ const (
 	decisionMaxWait                = 24 * time.Hour
 	decisionMaxWaitWithoutProgress = 50 * time.Second
 	decisionMaxDiagramBytes        = 256 * 1024
-	decisionMaxSummaryRunes        = 400
-	decisionMaxExternalWriteRunes  = 160
-	decisionMaxRisksRunes          = 400
-	decisionMaxUndoRunes           = 400
-	decisionMaxOptionLabelRunes    = 100
-	decisionMaxOptionDoesRunes     = 240
+	decisionMaxTitleRunes          = 80
+	decisionMaxSummaryRunes        = 140
+	decisionMaxExternalWriteRunes  = 60
+	decisionMaxRisksRunes          = 200
+	decisionMaxUndoRunes           = 200
+	decisionMaxOptionLabelRunes    = 40
+	decisionMaxOptionDoesRunes     = 90
 	decisionMaxOptionFollowsRunes  = 240
 	decisionsEvent                 = `{"topic":"decisions"}`
 
 	mcpDecisionSentence = "To ask the person something only they can decide, call decision_ask, then decision_answer to wait for their choice."
 
 	decisionAskDescription = "Ask the person who runs this Flockr a question. It appears in their Decision Inbox as buttons, one per option, written so they can decide in 10 seconds by sight or voice. " +
-		"Write title (one short line), summary (1 or 2 plain sentences on what needs deciding and why), external_write (required with a brief: name the exact system or customer pages changed, such as Acme's HubSpot or customers' live pages, or write \"none\" if nothing outside changes), options (2 to 4 choices with short label, one-line does, one-line follows including cost, and exactly one option marked recommended: true and listed first), risks (1 or 2 plain lines on what could go wrong), and undo (1 or 2 plain lines on how to undo it). " +
-		"Put optional longer background markdown in context and optional visuals in diagram. " +
+		"Keep it short: one plain question, one sentence, everyday words, no code names, no task key in the title, a real number when there is one; the longer background goes in context. " +
+		"Write title (the question, max 80 characters), summary (one sentence, max 140), external_write (required with a brief: the exact system or customer pages changed, such as Acme's HubSpot, or \"none\" if nothing outside changes, max 60), options (2 to 4 choices, each with label max 40, does max 90 and follows including cost, exactly one marked recommended: true and listed first), risks (what could go wrong, max 200) and undo (how to undo it, max 200). " +
+		"The person sees title, summary, labels, does and external_write; follows, risks, undo, context and diagram stay closed under Details. " +
 		"Use it only for what a person must decide, and look up everything else yourself. Returns the decision key (such as D-12) and id at once; pass either to decision_answer to get their choice. " +
 		"Keep working on everything that does not depend on the answer. Never resolve your own question. " +
 		"The inbox does not record who pressed the button, so an answer is a choice, not proof of approval: " +
@@ -249,9 +251,9 @@ func decisionToolDefs() []map[string]any {
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"title":          map[string]any{"type": "string", "description": "The question in one short line (max 100 chars)"},
-					"summary":        map[string]any{"type": "string", "description": "In short: 1 or 2 plain sentences explaining what needs deciding and why (max 280 chars)"},
-					"external_write": map[string]any{"type": "string", "description": "Changes something outside? Required with a brief. Name the exact system or customer pages changed (such as Acme's HubSpot or customers' live pages), or write \"none\" if nothing outside changes (max 120 chars)"},
+					"title":          map[string]any{"type": "string", "description": "One plain question in everyday words, with no task key or code names (max 80 chars with a brief)"},
+					"summary":        map[string]any{"type": "string", "description": "One plain sentence on what needs deciding, with a real number when there is one (max 140 chars)"},
+					"external_write": map[string]any{"type": "string", "description": "Changes something outside? Required with a brief. Name the exact system or customer pages changed (such as Acme's HubSpot or customers' live pages), or write \"none\" if nothing outside changes (max 60 chars)"},
 					"options": map[string]any{
 						"type":        "array",
 						"minItems":    2,
@@ -260,18 +262,18 @@ func decisionToolDefs() []map[string]any {
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"label":       map[string]any{"type": "string", "description": "Short button label (max 60 chars)"},
-								"does":        map[string]any{"type": "string", "description": "What it does in one plain line (max 140 chars)"},
-								"follows":     map[string]any{"type": "string", "description": "What follows in one plain line, including any cost (max 140 chars)"},
+								"label":       map[string]any{"type": "string", "description": "Short button label (max 40 chars)"},
+								"does":        map[string]any{"type": "string", "description": "What it does in one short plain line (max 90 chars)"},
+								"follows":     map[string]any{"type": "string", "description": "What follows in one plain line, including any cost (max 240 chars)"},
 								"recommended": map[string]any{"type": "boolean", "description": "Set true on exactly one option, which must be first"},
 								"destructive": map[string]any{"type": "boolean", "description": "Set true only if this option deletes data or cannot be undone"},
 							},
 							"required": []string{"label", "does", "follows"},
 						},
 					},
-					"risks":   map[string]any{"type": "string", "description": "What could go wrong, in 1 or 2 plain lines (max 280 chars)"},
-					"undo":    map[string]any{"type": "string", "description": "How to undo it, in 1 or 2 plain lines (max 280 chars)"},
-					"context": map[string]any{"type": "string", "description": "More detail: optional longer background in clean markdown (headings, bold, lists, tables, links, code; no raw HTML), shown closed by default"},
+					"risks":   map[string]any{"type": "string", "description": "What could go wrong, in plain words (max 200 chars)"},
+					"undo":    map[string]any{"type": "string", "description": "How to undo it, in plain words (max 200 chars)"},
+					"context": map[string]any{"type": "string", "description": "Optional longer background in clean markdown (headings, bold, lists, tables, links, code; no raw HTML), shown closed by default"},
 					"diagram": map[string]any{"type": "string", "description": "Optional, only for complex decisions where a visual helps. A self-contained static HTML/CSS/SVG diagram (up to 256 KB), rendered in a sandboxed iframe with no JavaScript"},
 				},
 				"required": []string{"title", "summary", "external_write", "options", "risks", "undo"},
@@ -349,6 +351,9 @@ func (s *Server) createDecision(ctx context.Context, issueID, runID, title, deta
 	}
 	title = strings.TrimSpace(title)
 	details = strings.TrimSpace(details)
+	if normalizedBrief != nil && utf8.RuneCountInString(title) > decisionMaxTitleRunes {
+		return sqlcgen.WorkDecision{}, fmt.Errorf("title exceeds maximum length of %d characters", decisionMaxTitleRunes)
+	}
 	if title == "" || len(cleanOptions) < 2 {
 		return sqlcgen.WorkDecision{}, fmt.Errorf("title and at least 2 options are required")
 	}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -558,6 +559,58 @@ func TestDecisionAskStructuredBriefAndValidation(t *testing.T) {
 
 	if open, err := a.srv.PG.ListOpenDecisions(context.Background()); err != nil || len(open) != 4 || open[0].Number != legacyAsked.Number {
 		t.Fatalf("unexpected open decisions: %v %v", open, err)
+	}
+}
+
+func TestDecisionAskLimitsEachFieldOfABrief(t *testing.T) {
+	_, ts := decisionServer(t)
+	for _, tc := range []struct {
+		field string
+		limit int
+	}{
+		{"title", 80},
+		{"summary", 140},
+		{"external_write", 60},
+		{"risks", 200},
+		{"undo", 200},
+		{"label", 40},
+		{"does", 90},
+	} {
+		for _, length := range []int{tc.limit, tc.limit + 1} {
+			first := map[string]any{"label": "A", "does": "d", "follows": "f", "recommended": true}
+			args := map[string]any{
+				"title":          "Q",
+				"summary":        "S",
+				"external_write": "none",
+				"options":        []map[string]any{first, {"label": "B", "does": "d", "follows": "f"}},
+				"risks":          "R",
+				"undo":           "U",
+			}
+			target := args
+			if tc.field == "label" || tc.field == "does" {
+				target = first
+			}
+			target[tc.field] = strings.Repeat("é", length)
+			out := mustCallMCPTool(t, ts.URL, "decision_ask", args, nil)
+			if length == tc.limit {
+				if out.isError {
+					t.Errorf("%s at %d characters was refused: %s", tc.field, length, out.text)
+				}
+				continue
+			}
+			want := fmt.Sprintf("%s exceeds maximum length of %d characters", tc.field, tc.limit)
+			if !out.isError || !strings.Contains(out.text, want) {
+				t.Errorf("%s at %d characters: got %+v, want %q", tc.field, length, out, want)
+			}
+		}
+	}
+	long := mustCallMCPTool(t, ts.URL, "decision_ask", map[string]any{
+		"title":   strings.Repeat("t", 300),
+		"context": "c",
+		"options": []string{strings.Repeat("a", 100), "B"},
+	}, nil)
+	if long.isError {
+		t.Errorf("a long question without a brief was refused: %s", long.text)
 	}
 }
 

@@ -3,11 +3,11 @@ import { streamdownCodePlugin } from "../../lib/code-highlight";
 import { Failure, Markdown } from "../issues/SnapperTaskDialog";
 import { webUrl } from "../issues/snapper";
 import { useAnswerSnapper, type ExternalDecision, type ExternalDecisions } from "./externalDecisions";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { demoMode, useDemo } from "../issues/useWorkDemo";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/v1";
-import { AlertTriangle, ArrowUpRight, ChevronDown, ChevronRight, CircleAlert, Maximize2 } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, CircleAlert, Maximize2 } from "lucide-react";
 import { EmptyState, LoadingState, PageHeader, SectionTitle } from "../../components/app-kit";
 import { Dialog } from "../../components/Dialog";
 import type { DecisionBrief, DecisionOptionDetail, DecisionRow } from "../../db/collections";
@@ -158,27 +158,33 @@ function DecisionMarkdown({ children }: { children: string }) {
   );
 }
 
-const KeyBadge = ({ label }: { label: string }) => (
-  <span className="inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold tracking-tight text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
-    {label}
-  </span>
+const Id = ({ label }: { label: string }) => (
+  <span className="mr-2 font-mono text-xs font-normal text-zinc-500">{label}</span>
 );
 
-const Source = ({ name }: { name: string }) => (
-  <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-    {name}
-  </span>
-);
-
-function Details({ label = "Decision details", children }: { label?: string; children: ReactNode }) {
+function Details({ children }: { children: ReactNode }) {
   return (
-    <details className="mt-2 max-w-2xl">
-      <summary className="cursor-pointer py-1.5 text-sm font-medium text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">
-        {label}
+    <details>
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-[13px] text-zinc-600 underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+        Details
       </summary>
-      <div className="mt-1.5">{children}</div>
+      <div className="space-y-3 pb-1">{children}</div>
     </details>
   );
+}
+
+function Detail({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <div className="text-[13px] leading-relaxed text-zinc-700">
+      <h4 className="font-semibold text-zinc-950">{heading}</h4>
+      {children}
+    </div>
+  );
+}
+
+function outsideChange(externalWrite: string): string {
+  const generic = /^(Customers?|The|Our|An?)\b/.test(externalWrite);
+  return "Changes " + (generic ? externalWrite[0].toLowerCase() + externalWrite.slice(1) : externalWrite);
 }
 
 function Answer({ decision: d, onFlash }: { decision: ExternalDecision; onFlash: (msg: string) => void }) {
@@ -201,19 +207,18 @@ function Answer({ decision: d, onFlash }: { decision: ExternalDecision; onFlash:
 function External({ decision: d, onFlash }: { decision: ExternalDecision; onFlash: (msg: string) => void }) {
   const url = webUrl(d.url);
   return (
-    <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
-      <div className="mb-1.5 flex flex-wrap items-center gap-2">
-        {d.task && <KeyBadge label={d.task} />}
-        <Source name={d.source} />
-      </div>
-      <h3 className="font-semibold">{d.title}</h3>
-      {d.asked_by && <p className="ui-meta">Asked by {d.asked_by}</p>}
-      {d.context && <Details><Markdown base={d.url}>{d.context}</Markdown></Details>}
+    <div className="min-w-0 max-w-2xl py-4 text-sm [overflow-wrap:anywhere]">
+      <h3 className="text-base font-semibold leading-snug text-zinc-950">
+        {d.task && <Id label={d.task} />}
+        {d.title}
+      </h3>
+      <p className="mt-1 text-[13px] text-zinc-600">{d.source}{d.asked_by && ` · Asked by ${d.asked_by}`}</p>
       {!!d.options.length && <ul className="mt-2 list-disc pl-5">
         {d.options.map(opt => <li key={opt}>{opt}{opt === d.recommended && <span className="font-semibold"> (recommended)</span>}</li>)}
       </ul>}
       {d.kind === "question" && <Answer decision={d} onFlash={onFlash} />}
       {url && <a className="ui-secondary mt-2 max-sm:w-full" href={url} target="_blank" rel="noopener noreferrer">Open {d.kind === "request" ? "request" : "task"} in {d.source} <ArrowUpRight size={15} /></a>}
+      {d.context && <div><Details><Markdown base={d.url}>{d.context}</Markdown></Details></div>}
     </div>
   );
 }
@@ -266,7 +271,7 @@ function DecisionDiagram({ title, diagram }: { title: string; diagram: string })
   );
 }
 
-export function Decision({ decision: d, source, onFlash }: { decision: DecisionRow; source?: string; onFlash: (msg: string) => void }) {
+export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFlash: (msg: string) => void }) {
   const demo = useDemo();
   const resolveDecisionMut = useMutation({
     mutationFn: async (input: { id: string; chosen: string }) => {
@@ -285,8 +290,6 @@ export function Decision({ decision: d, source, onFlash }: { decision: DecisionR
   const decisionKey = formatDecisionKey(d.number);
   const brief = parseDecisionBrief(d.brief);
   const externalWrite = brief?.external_write?.trim() ?? "";
-  const externalWriteIsNone = externalWrite.toLowerCase() === "none";
-  const externalWriteYes = externalWrite !== "" && !externalWriteIsNone;
   const optionItems: DecisionOptionDetail[] = brief?.options?.length
     ? brief.options
     : parseDecisionOptions(d.options).map(label => ({
@@ -297,96 +300,48 @@ export function Decision({ decision: d, source, onFlash }: { decision: DecisionR
         destructive: false,
       }));
   const diagram = d.diagram?.trim();
+  const consequences = optionItems.filter(opt => opt.follows);
+  const hasDetails = Boolean(consequences.length || brief?.risks || brief?.undo || d.context || diagram);
 
   return (
-    <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
-      {(decisionKey || source) && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-2">
-          {decisionKey && <KeyBadge label={decisionKey} />}
-          {source && <Source name={source} />}
-        </div>
-      )}
-
-      <h3 className="text-base font-semibold leading-snug text-zinc-950">{d.title}</h3>
-      {brief?.summary && (
-        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-zinc-700">
-          <span className="font-semibold text-zinc-950">In short: </span>
-          {brief.summary}
-        </p>
-      )}
-
-      {brief != null && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          {externalWriteYes ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-              <span>Changes something outside? Yes: {externalWrite}</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-              <span>Changes something outside? {externalWriteIsNone ? "No" : "Not stated"}</span>
-            </span>
-          )}
-        </div>
-      )}
+    <div className="min-w-0 max-w-2xl py-4 text-sm [overflow-wrap:anywhere]">
+      <h3 className="text-base font-semibold leading-snug text-zinc-950">
+        {decisionKey && <Id label={decisionKey} />}
+        {d.title}
+      </h3>
+      {brief?.summary && <p className="mt-1 text-sm leading-relaxed text-zinc-700">{brief.summary}</p>}
 
       {resolveDecisionMut.isSuccess ? (
         <p role="status" className="mt-3 text-sm font-medium text-emerald-800 dark:text-emerald-300">
           {decisionKey ? `${decisionKey} resolved` : "Resolved"} · {resolveDecisionMut.variables.chosen}
         </p>
       ) : (
-        <div className="mt-3 flex max-w-2xl flex-col gap-2.5">
+        <div className="mt-3 flex flex-col gap-2">
           {!optionItems.length && <p role="alert">Options unavailable. Refresh before deciding.</p>}
           {optionItems.map((opt, idx) => {
-            const isRecommended = Boolean(opt.recommended);
-            const isDestructive = Boolean(opt.destructive);
-            const buttonClasses = isRecommended
-              ? "border-emerald-800 bg-emerald-700 text-white enabled:hover:bg-emerald-800 dark:border-emerald-500 dark:bg-emerald-700 dark:text-white dark:enabled:hover:bg-emerald-800"
-              : isDestructive
-                ? "border-red-400 bg-red-50 text-red-950 enabled:hover:bg-red-100 dark:border-red-700 dark:bg-red-950 dark:text-red-50 dark:enabled:hover:bg-red-900"
-                : "border-blue-300 bg-blue-50 text-slate-950 enabled:hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-50 dark:enabled:hover:bg-blue-900";
-            const subClasses = isRecommended
-              ? "text-emerald-50"
-              : isDestructive
-                ? "text-red-900 dark:text-red-100"
-                : "text-slate-700 dark:text-blue-200";
-            const subLabelClasses = isRecommended
-              ? "font-semibold text-white"
-              : isDestructive
-                ? "font-semibold text-red-950 dark:text-white"
-                : "font-semibold text-slate-950 dark:text-white";
             const saving = resolveDecisionMut.isPending && resolveDecisionMut.variables?.chosen === opt.label;
             return (
               <button
                 type="button"
                 key={`${opt.label}-${idx}`}
                 disabled={resolveDecisionMut.isPending}
-                className={`min-h-[48px] w-full rounded-lg border px-4 py-3 text-left disabled:opacity-50 ${buttonClasses}`}
+                className={`min-h-11 w-full rounded-lg border px-3.5 py-2 text-left disabled:opacity-50 ${
+                  opt.recommended
+                    ? "border-emerald-700 bg-emerald-700 text-white enabled:hover:bg-emerald-800"
+                    : "border-slate-300 bg-white text-zinc-900 enabled:hover:bg-slate-50 dark:border-slate-700 dark:enabled:hover:bg-slate-900"
+                }`}
                 onClick={() => resolveDecisionMut.mutate({ id: d.id, chosen: opt.label })}
               >
-                <span className="flex flex-wrap items-center gap-2">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-sm font-semibold leading-snug">{saving ? "Saving…" : opt.label}</span>
-                  {isRecommended && (
-                    <span className="inline-flex items-center rounded bg-emerald-950/60 px-2 py-0.5 text-xs font-semibold text-white">
-                      Recommended
-                    </span>
-                  )}
-                  {isDestructive && (
-                    <span className="inline-flex items-center rounded bg-red-700 px-2 py-0.5 text-xs font-semibold text-white dark:bg-red-600 dark:text-white">
-                      Cannot undo
-                    </span>
+                  {opt.recommended && <span className="text-xs font-medium text-emerald-100">Recommended</span>}
+                  {opt.destructive && (
+                    <span className="rounded bg-red-700 px-1.5 py-0.5 text-xs font-semibold text-white">Cannot undo</span>
                   )}
                 </span>
                 {opt.does && (
-                  <span className={`mt-1 block text-[13px] leading-snug ${subClasses}`}>
-                    <span className={subLabelClasses}>What it does: </span>
+                  <span className={`block text-[13px] leading-snug ${opt.recommended ? "text-emerald-50" : "text-zinc-600"}`}>
                     {opt.does}
-                  </span>
-                )}
-                {opt.follows && (
-                  <span className={`mt-0.5 block text-[13px] leading-snug ${subClasses}`}>
-                    <span className={subLabelClasses}>What follows: </span>
-                    {opt.follows}
                   </span>
                 )}
               </button>
@@ -401,51 +356,74 @@ export function Decision({ decision: d, source, onFlash }: { decision: DecisionR
         </p>
       )}
 
-      {(brief?.risks || brief?.undo) && (
-        <dl className="mt-3 max-w-2xl space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-          {brief.risks && (
-            <div>
-              <dt className="inline font-semibold text-slate-950 dark:text-white">What could go wrong: </dt>
-              <dd className="inline">{brief.risks}</dd>
-            </div>
-          )}
-          {brief.undo && (
-            <div>
-              <dt className="inline font-semibold text-slate-950 dark:text-white">How to undo it: </dt>
-              <dd className="inline">{brief.undo}</dd>
-            </div>
-          )}
-        </dl>
+      {!externalWrite ? (
+        <p className="mt-2.5 text-xs text-zinc-500">Outside changes not stated</p>
+      ) : externalWrite.toLowerCase() !== "none" && (
+        <p className="mt-2.5 text-[13px] font-medium text-amber-800 dark:text-amber-300">{outsideChange(externalWrite)}</p>
       )}
 
-      {d.context && (
-        <Details label="More detail">
-          <DecisionMarkdown>{d.context}</DecisionMarkdown>
-        </Details>
+      {hasDetails && (
+        <div>
+          <Details>
+            {!!consequences.length && (
+              <Detail heading="If you choose">
+                <ul className="list-disc pl-5">
+                  {consequences.map(opt => <li key={opt.label}><span className="font-medium">{opt.label}.</span> {opt.follows}</li>)}
+                </ul>
+              </Detail>
+            )}
+            {brief?.risks && <Detail heading="Could go wrong"><p>{brief.risks}</p></Detail>}
+            {brief?.undo && <Detail heading="To undo"><p>{brief.undo}</p></Detail>}
+            {d.context && <DecisionMarkdown>{d.context}</DecisionMarkdown>}
+            {diagram && <DecisionDiagram title={d.title} diagram={diagram} />}
+          </Details>
+        </div>
       )}
-      {diagram && <DecisionDiagram title={d.title} diagram={diagram} />}
     </div>
   );
 }
 
 export function InboxView({ decisions, external, onFlash }: InboxViewProps) {
-  const tag = external.items.length ? "Flockr" : undefined;
+  const [picked, setPicked] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
   const rows = [
-    ...decisions.map(d => ({ key: d.id, at: Date.parse(d.created_at), node: <Decision key={d.id} decision={d} source={tag} onFlash={onFlash} /> })),
-    ...external.items.map(d => ({ key: d.source + d.id, at: Date.parse(d.asked_at), node: <External key={d.source + d.id} decision={d} onFlash={onFlash} /> })),
+    ...decisions.map(d => ({ key: d.id, at: Date.parse(d.created_at), label: formatDecisionKey(d.number), title: d.title, node: <Decision key={d.id} decision={d} onFlash={onFlash} /> })),
+    ...external.items.map(d => ({ key: d.source + d.id, at: Date.parse(d.asked_at), label: d.task, title: d.title, node: <External key={d.source + d.id} decision={d} onFlash={onFlash} /> })),
   ].sort((a, b) => a.at - b.at);
+  const shown = rows.find(row => row.key === picked) ?? rows[0];
+  if (shown && shown.key !== picked && !external.pending) setPicked(shown.key);
+  const next = rows.filter(row => row !== shown);
+  const open = (key: string) => {
+    setPicked(key);
+    scroller.current?.scrollTo({ top: 0 });
+  };
   return (
     <>
       <PageHeader title="Inbox" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="workspace-body">
           {external.error && <Failure message={external.error} onRetry={external.retry} />}
-          {rows.length ? (
+          {shown ? (
             <section>
               <SectionTitle count={rows.length}>
                 <CircleAlert className="text-amber-700" size={18} />Needs you
               </SectionTitle>
-              <div className="ui-list">{rows.map(row => row.node)}</div>
+              <div className="ui-list">{shown.node}</div>
+              {!!next.length && (
+                <div className="mt-4 max-w-2xl">
+                  <h3 className="mb-1 text-[13px] font-semibold text-zinc-600">Next</h3>
+                  <ul className="ui-list">
+                    {next.map(row => (
+                      <li key={row.key}>
+                        <button type="button" onClick={() => open(row.key)} className="block min-h-11 w-full truncate py-2.5 text-left text-sm text-zinc-800 hover:bg-zinc-50">
+                          {row.label && <Id label={row.label} />}
+                          {row.title}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           ) : external.pending ? <LoadingState label="Getting decisions…" />
             : !external.error && <EmptyState title="No decisions waiting" description="Agent requests will appear here." />}

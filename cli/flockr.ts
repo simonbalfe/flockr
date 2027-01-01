@@ -944,40 +944,37 @@ async function main(): Promise<void> {
               )
             : [];
           const hasBrief = Boolean(summary || externalWrite || risks || undo || briefOptions.length);
-          if (hasBrief) {
-            if (summary) lines.push(`In short: ${summary}`);
-            const externalWriteText = !externalWrite
-              ? "Not stated"
-              : externalWrite.toLowerCase() === "none"
-                ? "No"
-                : `Yes: ${externalWrite}`;
-            lines.push(`Changes something outside: ${externalWriteText}`);
-            if (briefOptions.length) {
-              lines.push("Options:");
-              briefOptions.forEach((opt, idx) => {
-                const label = String(opt.label ?? "").trim();
-                const tags: string[] = [];
-                if (opt.recommended === true) tags.push("[Recommended]");
-                if (opt.destructive === true) tags.push("[Cannot undo]");
-                lines.push(`  ${idx + 1}. ${label}${tags.length ? ` ${tags.join(" ")}` : ""}`);
-                const does = typeof opt.does === "string" ? opt.does.trim() : "";
-                const follows = typeof opt.follows === "string" ? opt.follows.trim() : "";
-                if (does) lines.push(`     What it does: ${does}`);
-                if (follows) lines.push(`     What follows: ${follows}`);
-              });
-            }
-            if (risks) lines.push(`What could go wrong: ${risks}`);
-            if (undo) lines.push(`How to undo it: ${undo}`);
-          } else if (Array.isArray(rec.options) && rec.options.length) {
-            lines.push("Options:");
+          if (summary) lines.push(summary);
+          const follows: string[] = [];
+          if (briefOptions.length) {
+            briefOptions.forEach((opt, idx) => {
+              const label = String(opt.label ?? "").trim();
+              const tags: string[] = [];
+              if (opt.recommended === true) tags.push("[Recommended]");
+              if (opt.destructive === true) tags.push("[Cannot undo]");
+              lines.push(`  ${idx + 1}. ${label}${tags.length ? ` ${tags.join(" ")}` : ""}`);
+              const does = typeof opt.does === "string" ? opt.does.trim() : "";
+              if (does) lines.push(`     ${does}`);
+              const then = typeof opt.follows === "string" ? opt.follows.trim() : "";
+              if (then) follows.push(`  ${idx + 1}. ${then}`);
+            });
+          } else if (Array.isArray(rec.options)) {
             rec.options.forEach((opt, idx) => {
               lines.push(`  ${idx + 1}. ${String(opt)}`);
             });
           }
+          if (!externalWrite) lines.push("Outside changes not stated");
+          else if (externalWrite.toLowerCase() !== "none") lines.push(`Changes: ${externalWrite}`);
+          if (hasBrief && (follows.length || risks || undo)) {
+            lines.push("", "Details:");
+            if (follows.length) lines.push("If you choose:", ...follows);
+            if (risks) lines.push(`Could go wrong: ${risks}`);
+            if (undo) lines.push(`To undo: ${undo}`);
+          }
           const context = typeof rec.context === "string" ? rec.context.trim() : "";
           if (context) {
             lines.push("");
-            lines.push("More detail:");
+            lines.push("Background:");
             lines.push(context);
           }
           const diagram = typeof rec.diagram === "string" ? rec.diagram.trim() : "";
