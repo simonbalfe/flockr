@@ -29,6 +29,7 @@ const (
 	snapperMaxBytes       = 32 << 20
 	snapperTitleRunes     = 300
 	snapperContextRunes   = 4000
+	snapperUncheckedShown = 10
 )
 
 type snapperOp string
@@ -123,6 +124,9 @@ type snapperRow struct {
 	BlockReason     *string `json:"blockReason"`
 	BlockedBy       *string `json:"blockedBy"`
 	BlockedAt       *string `json:"blockedAt"`
+	ReviewerID      *string `json:"reviewerId"`
+	ReviewAskedAt   *string `json:"reviewAskedAt"`
+	VettedBy        *string `json:"vettedBy"`
 }
 
 type ExternalDecision struct {
@@ -588,8 +592,52 @@ func snapperDecisions(base string, waiting snapperWaiting, list snapperList, now
 		}
 		out = append(out, decision)
 	}
+	unchecked := []snapperRow{}
+	for _, row := range list.rows {
+		if row.Status == "done" {
+			continue
+		}
+		if row.VettedBy == nil && row.Kind == "task" && row.Status != "backlog" {
+			unchecked = append(unchecked, row)
+		}
+		if row.ReviewAskedAt != nil && row.ReviewerID != nil && *row.ReviewerID == waiting.userID {
+			out = append(out, ExternalDecision{
+				Source:  "Snapper",
+				ID:      row.ID + ":review",
+				Title:   snapperCut("Review "+row.Identifier+": "+row.Title, snapperTitleRunes),
+				Options: []string{},
+				AskedAt: *row.ReviewAskedAt,
+				URL:     home + "/t/" + url.PathEscape(row.Identifier),
+			})
+		}
+	}
+	if len(unchecked) > 0 {
+		out = append(out, snapperUnchecked(home, unchecked))
+	}
 	slices.SortStableFunc(out, func(a, b ExternalDecision) int { return cmp.Compare(a.AskedAt, b.AskedAt) })
 	return out
+}
+
+func snapperUnchecked(home string, rows []snapperRow) ExternalDecision {
+	slices.SortStableFunc(rows, func(a, b snapperRow) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
+	title := fmt.Sprintf("%d tasks need your check before an agent can start them", len(rows))
+	if len(rows) == 1 {
+		title = "1 task needs your check before an agent can start it"
+	}
+	var lines strings.Builder
+	lines.WriteString("Open a task in Snapper and press **Mark as checked**. Newest first:\n")
+	for _, row := range rows[:min(len(rows), snapperUncheckedShown)] {
+		fmt.Fprintf(&lines, "\n- [%s](%s/t/%s) %s", row.Identifier, home, url.PathEscape(row.Identifier), snapperCut(row.Title, snapperTitleRunes))
+	}
+	return ExternalDecision{
+		Source:  "Snapper",
+		ID:      "unchecked",
+		Title:   title,
+		Context: lines.String(),
+		Options: []string{},
+		AskedAt: rows[0].UpdatedAt,
+		URL:     home,
+	}
 }
 
 func (r snapperApprovalRow) decision(home string) (ExternalDecision, string) {

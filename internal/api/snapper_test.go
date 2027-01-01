@@ -50,6 +50,9 @@ func TestSnapperReader(t *testing.T) {
 			}
 			out = map[string]any{"summary": "", "tasks": []any{
 				row("TSK-2", "done", map[string]any{"assigneeId": "user_kim"}),
+				row("TSK-7", "in_progress", map[string]any{"vettedBy": "user_kim", "reviewerId": "user_kim", "reviewAskedAt": "2026-12-04T00:00:00.000Z"}),
+				row("TSK-8", "in_progress", map[string]any{"vettedBy": "user_kim", "reviewerId": "user_sam", "reviewAskedAt": "2026-12-04T00:00:00.000Z"}),
+				row("TSK-9", "backlog", nil),
 				blocked("TSK-3", "needs_input", "user_kim"),
 				blocked("TSK-4", "edited", "user_kim"),
 				blocked("TSK-5", "needs_input", "user_sam"),
@@ -147,7 +150,7 @@ func TestSnapperReader(t *testing.T) {
 			t.Fatalf("context not cut: %d", len(d.Context))
 		}
 	}
-	want := "Snapper TSK-6: Pick a list /w/acme/inbox?open=apr_question, Snapper TSK-1: Codex asks apr_held /w/acme/inbox?open=apr_held, Snapper TSK-3: Fix · it /w/acme/t/TSK-3"
+	want := "Snapper 5 tasks need your check before an agent can start them /w/acme, Snapper TSK-6: Pick a list /w/acme/inbox?open=apr_question, Snapper TSK-1: Codex asks apr_held /w/acme/inbox?open=apr_held, Snapper TSK-3: Fix · it /w/acme/t/TSK-3, Snapper Review TSK-7: Fix · it /w/acme/t/TSK-7"
 	if strings.Join(got, ", ") != want || lists.Load() != 1 || strings.Contains(body, "raw-input") {
 		t.Fatalf("lists=%d got %v", lists.Load(), got)
 	}
