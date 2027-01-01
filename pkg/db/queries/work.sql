@@ -63,23 +63,28 @@ VALUES ($1, $2, $3, $4, $5)
 RETURNING id, issue_id, author, body, mentions, created_at;
 
 -- name: ListOpenDecisions :many
-SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram, number, brief
 FROM work.decisions
 WHERE status = 'open'
 ORDER BY created_at DESC;
 
 -- name: GetDecision :one
-SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram, number, brief
 FROM work.decisions
 WHERE id = $1;
 
+-- name: GetDecisionByNumber :one
+SELECT id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram, number, brief
+FROM work.decisions
+WHERE number = $1;
+
 -- name: CreateDecision :one
-INSERT INTO work.decisions (id, issue_id, run_id, title, context, options, diagram)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram;
+INSERT INTO work.decisions (id, issue_id, run_id, title, context, options, brief, diagram)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram, number, brief;
 
 -- name: ResolveDecision :one
 UPDATE work.decisions
 SET chosen = $2, status = 'resolved', resolved_at = NOW()
 WHERE id = $1
-RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram;
+RETURNING id, issue_id, run_id, title, context, options, chosen, status, created_at, resolved_at, diagram, number, brief;

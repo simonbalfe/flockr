@@ -31,7 +31,7 @@ import {
 
 type BoardSummary = components["schemas"]["BoardSummary"];
 type BoardMemberView = components["schemas"]["BoardMemberView"];
-type ActorsSpan = components["schemas"]["ActorsSpan"];
+type ActorsSpan = components["schemas"]["InsertSpanRow"];
 type GitRepository = components["schemas"]["GitRepository"];
 
 interface LiveToolCall {

@@ -110,23 +110,24 @@ type CommentResponse struct {
 
 type DecisionsResponse struct {
 	Body struct {
-		Decisions []sqlcgen.WorkDecision `json:"decisions"`
+		Decisions []Decision `json:"decisions"`
 	}
 }
 
 type CreateDecisionInput struct {
 	Body struct {
-		IssueID string   `json:"issue_id,omitempty"`
-		RunID   string   `json:"run_id,omitempty"`
-		Title   string   `json:"title" minLength:"1"`
-		Context string   `json:"context,omitempty"`
-		Options []string `json:"options,omitempty"`
-		Diagram string   `json:"diagram,omitempty" maxLength:"262144" doc:"Optional self-contained static HTML/CSS/SVG diagram (rendered in a sandboxed iframe with no JavaScript)"`
+		IssueID string         `json:"issue_id,omitempty"`
+		RunID   string         `json:"run_id,omitempty"`
+		Title   string         `json:"title" minLength:"1"`
+		Context string         `json:"context,omitempty"`
+		Options []string       `json:"options,omitempty"`
+		Brief   *DecisionBrief `json:"brief,omitempty"`
+		Diagram string         `json:"diagram,omitempty" maxLength:"262144" doc:"Optional self-contained static HTML/CSS/SVG diagram (rendered in a sandboxed iframe with no JavaScript)"`
 	}
 }
 
 type DecisionResponse struct {
-	Body sqlcgen.WorkDecision
+	Body Decision
 }
 
 type GetDecisionInput struct {
@@ -450,7 +451,7 @@ type CreateSpanInput struct {
 }
 
 type SpanResponse struct {
-	Body sqlcgen.ActorsSpan
+	Body sqlcgen.InsertSpanRow
 }
 
 type RepositoriesResponse struct {
@@ -886,7 +887,7 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
 		out := &DecisionsResponse{}
-		out.Body.Decisions = items
+		out.Body.Decisions = toDecisions(items)
 		return out, nil
 	})
 
@@ -894,11 +895,11 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
-		item, err := s.createDecision(ctx, in.Body.IssueID, in.Body.RunID, in.Body.Title, in.Body.Context, in.Body.Options, in.Body.Diagram)
+		item, err := s.createDecision(ctx, in.Body.IssueID, in.Body.RunID, in.Body.Title, in.Body.Context, in.Body.Options, in.Body.Brief, in.Body.Diagram)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
-		return &DecisionResponse{Body: item}, nil
+		return &DecisionResponse{Body: toDecision(item)}, nil
 	})
 
 	huma.Get(api, "/api/v1/decisions/{id}", func(ctx context.Context, in *GetDecisionInput) (*DecisionResponse, error) {
@@ -912,15 +913,22 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
-		return &DecisionResponse{Body: item}, nil
+		return &DecisionResponse{Body: toDecision(item)}, nil
 	})
 
 	huma.Post(api, "/api/v1/decisions/{id}/resolve", func(ctx context.Context, in *ResolveDecisionInput) (*DecisionResponse, error) {
 		if s.PG == nil {
 			return nil, huma.Error503ServiceUnavailable("DATABASE_URL is not configured")
 		}
+		existing, err := s.getDecision(ctx, in.ID)
+		if errors.Is(err, errDecisionNotFound) {
+			return nil, huma.Error404NotFound(err.Error())
+		}
+		if err != nil {
+			return nil, huma.Error500InternalServerError(err.Error())
+		}
 		item, err := s.PG.ResolveDecision(ctx, sqlcgen.ResolveDecisionParams{
-			ID:     in.ID,
+			ID:     existing.ID,
 			Chosen: in.Body.Chosen,
 		})
 		if err != nil {
@@ -950,7 +958,7 @@ func (s *Server) NewHumaAPI(mux *http.ServeMux) huma.API {
 				}
 			}
 		}
-		return &DecisionResponse{Body: item}, nil
+		return &DecisionResponse{Body: toDecision(item)}, nil
 	})
 
 	huma.Get(api, "/api/v1/docs", func(ctx context.Context, in *ListDocsInput) (*DocsResponse, error) {

@@ -100,13 +100,31 @@ export type IssueRow = {
   updated_at: string;
 };
 
+export type DecisionOptionDetail = {
+  label: string;
+  does: string;
+  follows: string;
+  recommended?: boolean;
+  destructive?: boolean;
+};
+
+export type DecisionBrief = {
+  summary?: string;
+  external_write?: string;
+  options?: DecisionOptionDetail[];
+  risks?: string;
+  undo?: string;
+};
+
 export type DecisionRow = {
   id: string;
+  number?: number | string;
   issue_id: string | null;
   run_id: string | null;
   title: string;
   context: string;
   options: string[] | string;
+  brief?: DecisionBrief | string | null;
   chosen: string;
   status: string;
   created_at: string;

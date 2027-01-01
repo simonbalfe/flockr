@@ -63,14 +63,15 @@ Any agent connected to `/mcp`, such as Claude Code in a terminal, can ask you a 
 
 | Tool | Does |
 |---|---|
-| `decision_ask` | Takes `title`, `context`, `options` and optional static HTML `diagram`, files the question and returns its id |
-| `decision_answer` | Takes the `id` and stays open until you choose. Returns `resolved` with the option and time, or `open` at the time limit, to call again. `wait_seconds: 0` only looks |
+| `decision_ask` | Files a question with the structured brief fields (`title`, `summary`, `external_write`, `options` with `label`, `does`, `follows`, `recommended`, `destructive`, `risks`, `undo`, optional `context`, and optional static HTML `diagram`) and returns its `D-<number>` key and UUID. Legacy callers sending `title`, `context`, and string `options` continue to work |
+| `decision_answer` | Takes the `D-<number>` key or UUID and stays open until you choose. Returns `resolved` with the option and time, or `open` at the time limit, to call again. `wait_seconds: 0` only looks |
 
+- **Keys:** every decision gets a permanent `D-<number>` key alongside its UUID, accepted by `GET /api/v1/decisions/{id}`, `POST /api/v1/decisions/{id}/resolve`, `decision_answer`, and `flockr decisions show|resolve <id>`.
 - **Time limit:** 24 hours for a client that sends a [progress token](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/progress), kept alive by a progress update every 30 seconds. 50 seconds for any other client.
 - **Claude Code** moves the call to the background after two minutes and starts working again when it ends. It drops a call after five minutes without progress. See [its time limits](https://code.claude.com/docs/en/mcp).
 - **Restarts and dropped connections** end the call, not the question. The agent is told to wait a minute and call again with the same id.
 - **The inbox does not record who chose**, so agents are told to confirm a delete, a payment or a message to people with you directly.
-- `GET /api/v1/decisions/{id}` and `flockr decisions show <id>` read one decision, open or resolved.
+- `GET /api/v1/decisions/{id}` and `flockr decisions show <D-number|uuid>` read one decision, open or resolved.
 
 ## Model providers
 

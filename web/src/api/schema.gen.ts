@@ -973,29 +973,6 @@ export interface components {
             tool_call_id: string;
             tool_calls: string;
         };
-        ActorsSpan: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/ActorsSpan.json
-             */
-            readonly $schema?: string;
-            agent_id: string | null;
-            attributes: string;
-            /** Format: int64 */
-            duration_ms: number;
-            kind: string;
-            name: string;
-            parent_span_id: string;
-            run_id: string | null;
-            span_id: string;
-            /** Format: date-time */
-            started_at: string;
-            status: string;
-            /** Format: int32 */
-            tokens: number;
-            trace_id: string;
-        };
         AddBoardMemberInputBody: {
             /**
              * Format: uri
@@ -1295,6 +1272,7 @@ export interface components {
              * @example https://example.com/schemas/CreateDecisionInputBody.json
              */
             readonly $schema?: string;
+            brief?: components["schemas"]["DecisionBrief"];
             context?: string;
             /** @description Optional self-contained static HTML/CSS/SVG diagram (rendered in a sandboxed iframe with no JavaScript) */
             diagram?: string;
@@ -1367,6 +1345,45 @@ export interface components {
             tokens?: number;
             trace_id: string;
         };
+        Decision: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Decision.json
+             */
+            readonly $schema?: string;
+            brief?: components["schemas"]["DecisionBrief"];
+            chosen: string;
+            context: string;
+            /** Format: date-time */
+            created_at: string;
+            diagram: string;
+            id: string;
+            issue_id: string | null;
+            key: string;
+            /** Format: int32 */
+            number: number;
+            options: string[] | null;
+            /** Format: date-time */
+            resolved_at: string | null;
+            run_id: string | null;
+            status: string;
+            title: string;
+        };
+        DecisionBrief: {
+            external_write?: string;
+            options?: components["schemas"]["DecisionOptionDetail"][] | null;
+            risks?: string;
+            summary?: string;
+            undo?: string;
+        };
+        DecisionOptionDetail: {
+            destructive?: boolean;
+            does: string;
+            follows: string;
+            label: string;
+            recommended?: boolean;
+        };
         DecisionsResponseBody: {
             /**
              * Format: uri
@@ -1374,7 +1391,7 @@ export interface components {
              * @example https://example.com/schemas/DecisionsResponseBody.json
              */
             readonly $schema?: string;
-            decisions: components["schemas"]["WorkDecision"][] | null;
+            decisions: components["schemas"]["Decision"][] | null;
         };
         DeleteAgentResponseBody: {
             /**
@@ -1558,6 +1575,29 @@ export interface components {
             secret_name: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        InsertSpanRow: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InsertSpanRow.json
+             */
+            readonly $schema?: string;
+            agent_id: string | null;
+            attributes: string;
+            /** Format: int64 */
+            duration_ms: number;
+            kind: string;
+            name: string;
+            parent_span_id: string;
+            run_id: string | null;
+            span_id: string;
+            /** Format: date-time */
+            started_at: string;
+            status: string;
+            /** Format: int32 */
+            tokens: number;
+            trace_id: string;
         };
         IntegrationView: {
             /**
@@ -2152,27 +2192,6 @@ export interface components {
             id: string;
             issue_id: string;
             mentions: string;
-        };
-        WorkDecision: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/WorkDecision.json
-             */
-            readonly $schema?: string;
-            chosen: string;
-            context: string;
-            /** Format: date-time */
-            created_at: string;
-            diagram: string;
-            id: string;
-            issue_id: string | null;
-            options: string;
-            /** Format: date-time */
-            resolved_at: string | null;
-            run_id: string | null;
-            status: string;
-            title: string;
         };
         WorkIssue: {
             /**
@@ -2815,7 +2834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkDecision"];
+                    "application/json": components["schemas"]["Decision"];
                 };
             };
             /** @description Error */
@@ -2846,7 +2865,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkDecision"];
+                    "application/json": components["schemas"]["Decision"];
                 };
             };
             /** @description Error */
@@ -2881,7 +2900,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkDecision"];
+                    "application/json": components["schemas"]["Decision"];
                 };
             };
             /** @description Error */
@@ -4200,7 +4219,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActorsSpan"];
+                    "application/json": components["schemas"]["InsertSpanRow"];
                 };
             };
             /** @description Error */

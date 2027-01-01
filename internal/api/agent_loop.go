@@ -2643,12 +2643,12 @@ func (s *Server) execFlockrTool(ctx context.Context, agent sqlcgen.ActorsAgent, 
 		if len(opts) == 0 {
 			opts = []string{"Approve", "Reject"}
 		}
-		dec, err := s.createDecision(ctx, "", runID, title, ctxText, opts, strArg("diagram"))
+		dec, err := s.createDecision(ctx, "", runID, title, ctxText, opts, nil, strArg("diagram"))
 		if err != nil {
 			return "", err
 		}
 		s.emit("decisions")
-		return fmt.Sprintf("created Decision Inbox item %s: %s", dec.ID, dec.Title), nil
+		return fmt.Sprintf("created Decision Inbox item %s (%s): %s", formatDecisionKey(dec.Number), dec.ID, dec.Title), nil
 
 	case "issue_list":
 		limit, _ := args["limit"].(float64)

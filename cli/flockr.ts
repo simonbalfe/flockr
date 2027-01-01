@@ -694,8 +694,8 @@ Usage:
   flockr issues comments <issue-id>
   flockr issues comment <issue-id> <body...> [--author <NAME>]
   flockr decisions [list]
-  flockr decisions show <decision-id>
-  flockr decisions resolve <decision-id> <chosen>
+  flockr decisions show <D-number|uuid>
+  flockr decisions resolve <D-number|uuid> <chosen>
   flockr agents [list]
   flockr agents create --name <NAME> [--repo <provider:owner/repo>] [--role <ROLE>] [--model <MODEL>] [--provider <PROVIDER>] [--sandbox lazy|always_on|none] [--lifecycle ephemeral|always_on]
   flockr agents messages <agent-id>
@@ -904,25 +904,88 @@ async function main(): Promise<void> {
         printOutput(res, asJson, (d) => {
           const items = ((d as { decisions?: Array<Record<string, unknown>> }).decisions) ?? [];
           return formatTable([
-            ["STATUS", "TITLE", "CHOSEN", "ID"],
+            ["ID", "STATUS", "TITLE", "CHOSEN"],
             ...items.map((x) => [
+              String(x.key ?? x.id ?? ""),
               String(x.status ?? ""),
               String(x.title ?? ""),
               String(x.chosen ?? ""),
-              String(x.id ?? ""),
             ]),
           ]);
         });
         return;
       }
       if (sub === "show") {
-        const id = requireArg(rest[0], "decision-id");
+        const id = requireArg(rest[0], "D-number|uuid");
         const res = await request(base, "GET", `/api/v1/decisions/${encodeURIComponent(id)}`);
-        printOutput(res, asJson);
+        printOutput(res, asJson, (d) => {
+          const rec = (d ?? {}) as Record<string, unknown>;
+          const lines: string[] = [];
+          const key = String(rec.key ?? rec.id ?? "");
+          lines.push([key, String(rec.title ?? "")].filter(Boolean).join("  "));
+          const status = String(rec.status ?? "");
+          const chosen = typeof rec.chosen === "string" && rec.chosen.trim() ? rec.chosen.trim() : "";
+          if (status || chosen) {
+            lines.push([status ? `Status: ${status}` : "", chosen ? `Chosen: ${chosen}` : ""].filter(Boolean).join("  "));
+          }
+          if (rec.id) lines.push(`UUID: ${String(rec.id)}`);
+          const brief =
+            typeof rec.brief === "object" && rec.brief !== null && !Array.isArray(rec.brief)
+              ? (rec.brief as Record<string, unknown>)
+              : null;
+          const summary = typeof brief?.summary === "string" ? brief.summary.trim() : "";
+          const externalWrite = typeof brief?.external_write === "string" ? brief.external_write.trim() : "";
+          const risks = typeof brief?.risks === "string" ? brief.risks.trim() : "";
+          const undo = typeof brief?.undo === "string" ? brief.undo.trim() : "";
+          const briefOptions = Array.isArray(brief?.options)
+            ? brief.options.filter(
+                (entry): entry is Record<string, unknown> =>
+                  typeof entry === "object" && entry !== null && !Array.isArray(entry) && typeof (entry as Record<string, unknown>).label === "string",
+              )
+            : [];
+          const hasBrief = Boolean(summary || externalWrite || risks || undo || briefOptions.length);
+          if (hasBrief) {
+            if (summary) lines.push(`In short: ${summary}`);
+            lines.push(`Changes something outside: ${externalWrite ? `Yes: ${externalWrite}` : "No"}`);
+            if (briefOptions.length) {
+              lines.push("Options:");
+              briefOptions.forEach((opt, idx) => {
+                const label = String(opt.label ?? "").trim();
+                const tags: string[] = [];
+                if (opt.recommended === true) tags.push("[Recommended]");
+                if (opt.destructive === true) tags.push("[Cannot undo]");
+                lines.push(`  ${idx + 1}. ${label}${tags.length ? ` ${tags.join(" ")}` : ""}`);
+                const does = typeof opt.does === "string" ? opt.does.trim() : "";
+                const follows = typeof opt.follows === "string" ? opt.follows.trim() : "";
+                if (does) lines.push(`     What it does: ${does}`);
+                if (follows) lines.push(`     What follows: ${follows}`);
+              });
+            }
+            if (risks) lines.push(`What could go wrong: ${risks}`);
+            if (undo) lines.push(`How to undo it: ${undo}`);
+          } else if (Array.isArray(rec.options) && rec.options.length) {
+            lines.push("Options:");
+            rec.options.forEach((opt, idx) => {
+              lines.push(`  ${idx + 1}. ${String(opt)}`);
+            });
+          }
+          const context = typeof rec.context === "string" ? rec.context.trim() : "";
+          if (context) {
+            lines.push("");
+            lines.push("More detail:");
+            lines.push(context);
+          }
+          const diagram = typeof rec.diagram === "string" ? rec.diagram.trim() : "";
+          if (diagram) {
+            lines.push("");
+            lines.push(`Diagram: present (${Buffer.byteLength(diagram, "utf8")} bytes)`);
+          }
+          return lines.join("\n");
+        });
         return;
       }
       if (sub === "resolve") {
-        const id = requireArg(rest[0], "decision-id");
+        const id = requireArg(rest[0], "D-number|uuid");
         const chosen = requireArg(rest.slice(1).join(" ").trim() || undefined, "chosen option");
         const res = await request(
           base,
@@ -930,7 +993,12 @@ async function main(): Promise<void> {
           `/api/v1/decisions/${encodeURIComponent(id)}/resolve`,
           { chosen },
         );
-        printOutput(res, asJson);
+        printOutput(res, asJson, (d) => {
+          const rec = (d ?? {}) as Record<string, unknown>;
+          const key = String(rec.key ?? rec.id ?? id);
+          const resolvedChosen = String(rec.chosen ?? chosen);
+          return `${key} resolved: ${resolvedChosen}`;
+        });
         return;
       }
       fail(`unknown decisions subcommand: ${sub}`);

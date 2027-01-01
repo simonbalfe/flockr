@@ -6,14 +6,21 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 )
 
 type decisionReply struct {
+	Key        string     `json:"key"`
+	Number     int32      `json:"number"`
 	ID         string     `json:"id"`
 	Status     string     `json:"status"`
 	Title      string     `json:"title"`
@@ -161,15 +168,297 @@ func setDecisionHeartbeat(t *testing.T, every time.Duration) {
 func TestDecisionAskFilesAnOpenDecision(t *testing.T) {
 	a, ts := decisionServer(t)
 	asked := askDecision(t, ts.URL)
-	if asked.Status != "open" || asked.Chosen != "" || !strings.Contains(asked.Next, "decision_answer") {
+	if asked.Key != "D-1" || asked.Number != 1 {
+		t.Fatalf("unexpected key/number: %+v", asked)
+	}
+	if asked.Status != "open" || asked.Chosen != "" || !strings.Contains(asked.Next, "decision_answer") || !strings.Contains(asked.Next, "D-1") {
 		t.Fatalf("unexpected reply: %+v", asked)
+	}
+	if len(asked.Options) != 2 || asked.Options[0] != "Red" || asked.Options[1] != "Blue" {
+		t.Fatalf("unexpected options: %+v", asked.Options)
 	}
 	stored, err := a.srv.PG.GetDecision(context.Background(), asked.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Title != "Which colour?" || stored.Context != "The button needs one." || string(stored.Options) != `["Red", "Blue"]` || stored.RunID != nil || stored.Diagram != "" {
-		t.Fatalf("unexpected row: %+v options=%s", stored, stored.Options)
+	if stored.Number != 1 || stored.Title != "Which colour?" || stored.Context != "The button needs one." || string(stored.Options) != `["Red", "Blue"]` || len(stored.Brief) != 0 || stored.RunID != nil || stored.Diagram != "" {
+		t.Fatalf("unexpected row: %+v options=%s brief=%s", stored, stored.Options, stored.Brief)
+	}
+}
+
+func TestDecisionSequentialAndConcurrentNumbersAndBackfill(t *testing.T) {
+	_, ts := decisionServer(t)
+	first := askDecision(t, ts.URL)
+	second := askDecision(t, ts.URL)
+	if first.Key != "D-1" || first.Number != 1 || second.Key != "D-2" || second.Number != 2 {
+		t.Fatalf("expected D-1 then D-2, got %+v and %+v", first, second)
+	}
+
+	const workers = 12
+	results := make(chan decisionReply, workers)
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			out, err := callMCPTool(ctx, ts.URL, "decision_ask", map[string]any{
+				"title":   "Concurrent question",
+				"context": "Checking sequence uniqueness.",
+				"options": []string{"One", "Two"},
+			}, nil)
+			if err != nil {
+				errs <- err
+				return
+			}
+			results <- out.decision(t)
+		}()
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	seen := map[int32]bool{first.Number: true, second.Number: true}
+	for reply := range results {
+		if reply.Number <= 0 || reply.Key != formatDecisionKey(reply.Number) {
+			t.Fatalf("bad reply key/number: %+v", reply)
+		}
+		if seen[reply.Number] {
+			t.Fatalf("duplicate decision number %d", reply.Number)
+		}
+		seen[reply.Number] = true
+	}
+	if len(seen) != workers+2 {
+		t.Fatalf("got %d unique numbers, want %d", len(seen), workers+2)
+	}
+
+	ctx := context.Background()
+	dsn := freshIssueDatabase(t)
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS("../../pkg/db/migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	idOldest, idMiddle, idNewest := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for _, row := range []struct {
+		id string
+		at time.Time
+	}{
+		{idNewest, base.Add(2 * time.Minute)},
+		{idOldest, base},
+		{idMiddle, base.Add(time.Minute)},
+	} {
+		if _, err := pool.Exec(ctx, "INSERT INTO work.decisions (id, title, context, options, created_at) VALUES ($1, 'old', 'ctx', '[\"A\",\"B\"]', $2)", row.id, row.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	migrated := openIssueAPI(t, dsn)
+	for _, want := range []struct {
+		id  string
+		num int32
+	}{
+		{idOldest, 1},
+		{idMiddle, 2},
+		{idNewest, 3},
+	} {
+		row, err := migrated.srv.PG.GetDecision(ctx, want.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.Number != want.num {
+			t.Fatalf("backfilled %s got number %d, want %d", want.id, row.Number, want.num)
+		}
+	}
+	created, err := migrated.srv.createDecision(ctx, "", "", "Next", "ctx", []string{"Yes", "No"}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Number != 4 {
+		t.Fatalf("post-backfill decision got number %d, want 4", created.Number)
+	}
+}
+
+func TestDecisionLookupAndResolveByKeyAndUUID(t *testing.T) {
+	a, ts := decisionServer(t)
+	asked := askDecision(t, ts.URL)
+	for _, ref := range []string{"D-1", "d-1", asked.ID} {
+		status, body := a.call(http.MethodGet, "/api/v1/decisions/"+ref, "")
+		var got decisionRowReply
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if status != http.StatusOK || got.ID != asked.ID || got.Key != "D-1" || got.Number != 1 {
+			t.Fatalf("GET %s returned %d: %s", ref, status, body)
+		}
+		looked := mustCallMCPTool(t, ts.URL, "decision_answer", map[string]any{"id": ref, "wait_seconds": 0}, "tok").decision(t)
+		if looked.ID != asked.ID || looked.Key != "D-1" || looked.Status != "open" {
+			t.Fatalf("decision_answer %s returned %+v", ref, looked)
+		}
+	}
+
+	resolveStatus, resolveBody := a.call(http.MethodPost, "/api/v1/decisions/d-1/resolve", `{"chosen":"Blue"}`)
+	var resolved decisionRowReply
+	if err := json.Unmarshal(resolveBody, &resolved); err != nil {
+		t.Fatal(err)
+	}
+	if resolveStatus != http.StatusOK || resolved.ID != asked.ID || resolved.Key != "D-1" || resolved.Status != "resolved" || resolved.Chosen != "Blue" {
+		t.Fatalf("resolve d-1 returned %d: %s", resolveStatus, resolveBody)
+	}
+
+	for _, ref := range []string{"D-999999", "D-0", "d-abc", "D-01", uuid.NewString()} {
+		if status, body := a.call(http.MethodGet, "/api/v1/decisions/"+ref, ""); status != http.StatusNotFound {
+			t.Errorf("GET %s returned %d: %s", ref, status, body)
+		}
+		if status, body := a.call(http.MethodPost, "/api/v1/decisions/"+ref+"/resolve", `{"chosen":"Red"}`); status != http.StatusNotFound {
+			t.Errorf("POST resolve %s returned %d: %s", ref, status, body)
+		}
+		out := mustCallMCPTool(t, ts.URL, "decision_answer", map[string]any{"id": ref}, "tok")
+		if !out.isError || !strings.Contains(out.text, "decision not found") {
+			t.Errorf("decision_answer %s returned %+v", ref, out)
+		}
+	}
+}
+
+func TestDecisionAskStructuredBriefAndValidation(t *testing.T) {
+	a, ts := decisionServer(t)
+	html := "<!doctype html><html><body><p>Diagram</p></body></html>"
+	asked := mustCallMCPTool(t, ts.URL, "decision_ask", map[string]any{
+		"title":          "Archive old HubSpot leads?",
+		"summary":        "312 leads have not moved in 180 days. Archiving clears the sales board.",
+		"external_write": "Acme's HubSpot",
+		"options": []map[string]any{
+			{
+				"label":       "Archive leads",
+				"does":        "Moves 312 leads into archived status.",
+				"follows":     "Board shrinks by 312 rows, $0 cost.",
+				"recommended": true,
+			},
+			{
+				"label":       "Delete leads",
+				"does":        "Permanently removes 312 lead records.",
+				"follows":     "History is gone forever, $0 cost.",
+				"destructive": true,
+			},
+			{
+				"label":   "Leave alone",
+				"does":    "Keeps all 312 leads active.",
+				"follows": "No change to the board, $0 cost.",
+			},
+		},
+		"risks":   "A slow buyer might still reply later.",
+		"undo":    "Restore archived leads from HubSpot archive list.",
+		"context": "## Details\n\nChecked last activity date.",
+		"diagram": html,
+	}, nil).decision(t)
+	if asked.Key != "D-1" || asked.Number != 1 {
+		t.Fatalf("unexpected key/number: %+v", asked)
+	}
+	wantLabels := []string{"Archive leads", "Delete leads", "Leave alone"}
+	if len(asked.Options) != len(wantLabels) || asked.Options[0] != wantLabels[0] || asked.Options[1] != wantLabels[1] || asked.Options[2] != wantLabels[2] {
+		t.Fatalf("MCP options mismatch: got %+v want %+v", asked.Options, wantLabels)
+	}
+
+	status, body := a.call(http.MethodGet, "/api/v1/decisions/D-1", "")
+	var got decisionRowReply
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusOK || got.Key != "D-1" || got.Diagram != html || got.Brief == nil {
+		t.Fatalf("unexpected HTTP reply %d: %s", status, body)
+	}
+	if len(got.Options) != 3 || got.Options[0] != "Archive leads" || got.Brief.ExternalWrite != "Acme's HubSpot" || len(got.Brief.Options) != 3 || !got.Brief.Options[0].Recommended || !got.Brief.Options[1].Destructive {
+		t.Fatalf("unexpected HTTP brief: %+v", got)
+	}
+
+	validOpts := func(opts ...map[string]any) []map[string]any { return opts }
+	optA := map[string]any{"label": "A", "does": "Does A", "follows": "Follows A", "recommended": true}
+	optB := map[string]any{"label": "B", "does": "Does B", "follows": "Follows B"}
+	optC := map[string]any{"label": "C", "does": "Does C", "follows": "Follows C"}
+	optD := map[string]any{"label": "D", "does": "Does D", "follows": "Follows D"}
+	optE := map[string]any{"label": "E", "does": "Does E", "follows": "Follows E"}
+	for name, args := range map[string]map[string]any{
+		"missing recommended": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(map[string]any{"label": "A", "does": "d", "follows": "f"}, optB),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"multiple recommended": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(optA, map[string]any{"label": "B", "does": "d", "follows": "f", "recommended": true}),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"recommended not first": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(optB, optA),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"more than 4 options": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(optA, optB, optC, optD, optE),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"missing does": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(map[string]any{"label": "A", "follows": "f", "recommended": true}, optB),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"missing follows": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(map[string]any{"label": "A", "does": "d", "recommended": true}, optB),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"missing summary": {
+			"title":   "Q",
+			"options": validOpts(optA, optB),
+			"risks":   "R",
+			"undo":    "U",
+		},
+		"missing risks": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(optA, optB),
+			"undo":    "U",
+		},
+		"missing undo": {
+			"title":   "Q",
+			"summary": "S",
+			"options": validOpts(optA, optB),
+			"risks":   "R",
+		},
+	} {
+		if out := mustCallMCPTool(t, ts.URL, "decision_ask", args, nil); !out.isError {
+			t.Errorf("%s was accepted: %s", name, out.text)
+		}
+	}
+	if open, err := a.srv.PG.ListOpenDecisions(context.Background()); err != nil || len(open) != 1 || open[0].Number != 1 {
+		t.Fatalf("unexpected open decisions: %v %v", open, err)
 	}
 }
 
@@ -416,7 +705,7 @@ func TestGetDecisionReadsAResolvedDecision(t *testing.T) {
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
-	if status != http.StatusOK || got.ID != asked.ID || got.Status != "resolved" || got.Chosen != "Blue" {
+	if status != http.StatusOK || got.ID != asked.ID || got.Key != "D-1" || got.Number != 1 || got.Status != "resolved" || got.Chosen != "Blue" {
 		t.Fatalf("unexpected reply %d: %s", status, body)
 	}
 	for _, id := range []string{uuid.NewString(), "not-an-id"} {
@@ -427,8 +716,12 @@ func TestGetDecisionReadsAResolvedDecision(t *testing.T) {
 }
 
 type decisionRowReply struct {
-	ID      string `json:"id"`
-	Status  string `json:"status"`
-	Chosen  string `json:"chosen"`
-	Diagram string `json:"diagram"`
+	Key     string         `json:"key"`
+	Number  int32          `json:"number"`
+	ID      string         `json:"id"`
+	Status  string         `json:"status"`
+	Chosen  string         `json:"chosen"`
+	Options []string       `json:"options"`
+	Brief   *DecisionBrief `json:"brief"`
+	Diagram string         `json:"diagram"`
 }
