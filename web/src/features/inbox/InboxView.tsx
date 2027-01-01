@@ -1,8 +1,8 @@
 import { MessageResponse } from "../../components/ai-elements/message";
 import { Failure, Markdown } from "../issues/SnapperTaskDialog";
 import { webUrl } from "../issues/snapper";
-import type { ExternalDecision, ExternalDecisions } from "./externalDecisions";
-import type { ReactNode } from "react";
+import { useAnswerSnapper, type ExternalDecision, type ExternalDecisions } from "./externalDecisions";
+import { useState, type ReactNode } from "react";
 import { demoMode, useDemo } from "../issues/useWorkDemo";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/v1";
@@ -56,7 +56,24 @@ function Details({ children }: { children: ReactNode }) {
   );
 }
 
-function External({ decision: d }: { decision: ExternalDecision }) {
+function Answer({ decision: d, onFlash }: { decision: ExternalDecision; onFlash: (msg: string) => void }) {
+  const [text, setText] = useState("");
+  const send = useAnswerSnapper(d, () => onFlash("Answer sent to "+d.source));
+  return (
+    <form className="mt-2 flex max-w-prose flex-col items-start gap-2 max-sm:items-stretch"
+      onSubmit={e => { e.preventDefault(); send.mutate(text); }}>
+      <textarea rows={3} maxLength={20000} value={text} onChange={e => setText(e.target.value)} readOnly={send.isPending}
+        aria-label={"Your answer to "+d.task} placeholder="Your answer"
+        className="w-full rounded-md border border-zinc-300 bg-white p-2 text-base sm:text-sm dark:border-border dark:bg-card" />
+      <button type="submit" className="ui-primary" disabled={send.isPending || !text.trim()}>
+        {send.isPending ? "Sending…" : "Send answer"}
+      </button>
+      {send.isError && <p role="alert" className="text-red-700">Not confirmed: {send.error.message}. Your text is still here.</p>}
+    </form>
+  );
+}
+
+function External({ decision: d, onFlash }: { decision: ExternalDecision; onFlash: (msg: string) => void }) {
   const url = webUrl(d.url);
   return (
     <div className="min-w-0 py-4 text-sm [overflow-wrap:anywhere]">
@@ -67,7 +84,8 @@ function External({ decision: d }: { decision: ExternalDecision }) {
       {!!d.options.length && <ul className="mt-2 list-disc pl-5">
         {d.options.map(opt => <li key={opt}>{opt}{opt === d.recommended && <span className="font-semibold"> (recommended)</span>}</li>)}
       </ul>}
-      {url && <a className="ui-secondary mt-2 max-sm:w-full" href={url} target="_blank" rel="noopener noreferrer">Answer in {d.source} <ArrowUpRight size={15} /></a>}
+      {d.kind === "question" && <Answer decision={d} onFlash={onFlash} />}
+      {url && <a className="ui-secondary mt-2 max-sm:w-full" href={url} target="_blank" rel="noopener noreferrer">Open {d.kind === "request" ? "request" : "task"} in {d.source} <ArrowUpRight size={15} /></a>}
     </div>
   );
 }
@@ -114,7 +132,7 @@ export function InboxView({ decisions, external, onFlash }: InboxViewProps) {
   const tag = external.items.length ? "Flockr" : undefined;
   const rows = [
     ...decisions.map(d => ({ key: d.id, at: Date.parse(d.created_at), node: <Decision key={d.id} decision={d} source={tag} onFlash={onFlash} /> })),
-    ...external.items.map(d => ({ key: d.source + d.id, at: Date.parse(d.asked_at), node: <External key={d.source + d.id} decision={d} /> })),
+    ...external.items.map(d => ({ key: d.source + d.id, at: Date.parse(d.asked_at), node: <External key={d.source + d.id} decision={d} onFlash={onFlash} /> })),
   ].sort((a, b) => a.at - b.at);
   return (
     <>

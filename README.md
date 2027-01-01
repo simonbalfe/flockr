@@ -34,8 +34,8 @@ Set `POSTGRES_PASSWORD` in `.env` first, then open http://127.0.0.1:8788.
 - **Zero-credential sandboxes (`pkg/sandbox`):** Per-agent `sbx` Firecracker microVMs (or local Docker) that auto-clone the selected repo and branch (`owner/repo@branch`).
 - **Shared docs, skills, and MCP gateway (`core.*`):** Markdown docs and skills in Postgres, plus repo browsing and branch listing (`git.*`).
 - **Built-in OpenTelemetry tracing:** Nested `gen_ai.*` spans in `actors.spans` with a waterfall inspector.
-- **Snapper tasks, read only (`/api/v1/snapper/tasks`):** set `SNAPPER_API_TOKEN` in Flockr's secrets or `.env` to read tasks live from [Snapper](https://snapper.sh). `SNAPPER_URL` points at another install. Nothing is stored or written back.
-- **Snapper decisions in the Inbox, read only (`/api/v1/snapper/decisions`):** with the same token, everything that waits for you in Snapper shows beside Flockr's decisions: approvals, questions, blocked tasks, reviews, and one line for the tasks no agent can start until you check them. You answer it in Snapper.
+- **Snapper tasks (`/api/v1/snapper/tasks`):** set `SNAPPER_API_TOKEN` in Flockr's secrets or `.env` to read tasks live from [Snapper](https://snapper.sh). `SNAPPER_URL` points at another install. Nothing is stored.
+- **Snapper waits in the Inbox (`/api/v1/snapper/decisions`):** with the same token, approval requests, blocked tasks and reviews that wait for you show beside Flockr's decisions. A task blocked on your input takes your answer in Flockr, which sends it to Snapper's `task.unblock` and saves it as a comment (`POST /api/v1/snapper/tasks/{identifier}/answer`, needs a token that may write tasks). This is the only thing Flockr writes to Snapper. Requests, approvals and reviews link to Snapper, which lets only a person decide them.
 
 ## Skills over MCP
 

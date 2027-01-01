@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +16,8 @@ func TestSnapperReader(t *testing.T) {
 	var lists, users atomic.Int32
 	var usersDown atomic.Bool
 	var delay atomic.Int64
+	var refuse, answered atomic.Bool
+	var unblocks []string
 	row := func(identifier, status string, extra map[string]any) map[string]any {
 		out := map[string]any{"id": "id-" + identifier, "identifier": identifier, "title": "Fix · it", "description": "Steps", "status": status, "kind": "task", "parentId": nil, "assigneeId": nil, "dueDate": nil, "fields": map[string]any{}, "updatedAt": "2026-12-01T00:00:00.000Z", "archivedAt": nil}
 		for k, v := range extra {
@@ -50,13 +53,13 @@ func TestSnapperReader(t *testing.T) {
 			}
 			out = map[string]any{"summary": "", "tasks": []any{
 				row("TSK-2", "done", map[string]any{"assigneeId": "user_kim"}),
-				row("TSK-7", "in_progress", map[string]any{"vettedBy": "user_kim", "reviewerId": "user_kim", "reviewAskedAt": "2026-12-04T00:00:00.000Z"}),
-				row("TSK-8", "in_progress", map[string]any{"vettedBy": "user_kim", "reviewerId": "user_sam", "reviewAskedAt": "2026-12-04T00:00:00.000Z"}),
-				row("TSK-9", "backlog", nil),
+				row("TSK-7", "in_progress", map[string]any{"reviewerId": "user_kim", "reviewAskedAt": "2026-12-04T00:00:00.000Z"}),
+				row("TSK-8", "in_progress", map[string]any{"reviewerId": "user_sam", "reviewAskedAt": "2026-12-04T00:00:00.000Z"}),
 				blocked("TSK-3", "needs_input", "user_kim"),
 				blocked("TSK-4", "edited", "user_kim"),
 				blocked("TSK-5", "needs_input", "user_sam"),
 				blocked("TSK-6", "needs_input", "user_kim"),
+				blocked("TSK-10", "awaiting_approval", "user_kim"),
 			}, "nextCursor": nil}
 		case r.URL.Path == "/api/ops/me.get":
 			out = map[string]any{"userId": "user_kim", "workspace": map[string]any{"slug": "acme"}}
@@ -71,6 +74,30 @@ func TestSnapperReader(t *testing.T) {
 				approval("apr_answered", "task.archive", "used", later, map[string]any{}),
 				approval("apr_expired", "task.archive", "waiting", "2026-01-01T00:00:00.000Z", map[string]any{}),
 			}}
+		case r.URL.Path == "/api/ops/task.unblock":
+			unblocks = append(unblocks, fmt.Sprint(in["task"], " ", in["answer"]))
+			if refuse.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				out = map[string]any{"error": map[string]any{"code": "people_only", "message": "Only a person can do this.", "next": "Ask one."}}
+				break
+			}
+			answered.Store(true)
+			out = map[string]any{"summary": "", "task": first}
+		case r.URL.Path == "/api/ops/task.get" && in["task"] != "TSK-1":
+			kind, by := "needs_input", "user_kim"
+			switch in["task"] {
+			case "TSK-4":
+				kind = "edited"
+			case "TSK-5":
+				by = "user_sam"
+			case "TSK-10":
+				kind = "awaiting_approval"
+			}
+			task := row(fmt.Sprint(in["task"]), "in_progress", map[string]any{"blockKind": kind, "blockedBy": by})
+			if answered.Load() {
+				task["blockKind"], task["blockedBy"] = nil, nil
+			}
+			out = map[string]any{"summary": "", "task": task}
 		case r.URL.Path == "/api/ops/task.get":
 			out = map[string]any{"summary": "", "task": first, "children": []any{}, "docs": []any{}, "pulls": []any{map[string]any{"ref": "a/b#1", "url": "https://github.com/a/b/pull/1", "title": nil, "state": "open", "review": "waiting", "checks": "passing", "how": "named", "miss": nil, "readAt": nil}}}
 		case r.URL.Path == "/api/ops/comment.list":
@@ -145,16 +172,54 @@ func TestSnapperReader(t *testing.T) {
 	}
 	var got []string
 	for _, d := range waiting.Body.Decisions {
-		got = append(got, d.Source+" "+d.Title+" "+d.URL[len(fake.URL):])
+		got = append(got, d.Kind+" "+d.Task+" "+d.Title+" "+d.URL[len(fake.URL):])
 		if len([]rune(d.Context)) > snapperContextRunes+1 {
 			t.Fatalf("context not cut: %d", len(d.Context))
 		}
 	}
-	want := "Snapper 5 tasks need your check before an agent can start them /w/acme, Snapper TSK-6: Pick a list /w/acme/inbox?open=apr_question, Snapper TSK-1: Codex asks apr_held /w/acme/inbox?open=apr_held, Snapper TSK-3: Fix · it /w/acme/t/TSK-3, Snapper Review TSK-7: Fix · it /w/acme/t/TSK-7"
+	want := "request TSK-6 TSK-6: Pick a list /w/acme/inbox?open=apr_question, request TSK-1 TSK-1: Codex asks apr_held /w/acme/inbox?open=apr_held, question TSK-3 TSK-3: Fix · it /w/acme/t/TSK-3, blocked TSK-10 TSK-10: Fix · it /w/acme/t/TSK-10, review TSK-7 Review TSK-7: Fix · it /w/acme/t/TSK-7"
 	if strings.Join(got, ", ") != want || lists.Load() != 1 || strings.Contains(body, "raw-input") {
 		t.Fatalf("lists=%d got %v", lists.Load(), got)
 	}
 	check(code, body, 200, `"options":["Trial","All"]`, `"recommended":"Trial"`, `"asked_by":"codex"`)
+
+	answer := func(identifier, text, origin string) (int, string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/snapper/tasks/"+identifier+"/answer", strings.NewReader(`{"answer":"`+text+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		rec := httptest.NewRecorder()
+		guarded := http.NewServeMux()
+		s.NewHumaAPI(guarded)
+		cors(guarded).ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	code, body = answer("TSK-3", "Trial", "https://other.example")
+	check(code, body, 403, "origin not allowed")
+	for _, identifier := range []string{"TSK-4", "TSK-5", "TSK-10"} {
+		code, body = answer(identifier, "Trial", "")
+		check(code, body, 409, "no longer waits for your answer")
+	}
+	code, body = answer("TSK-3", "  ", "")
+	check(code, body, 422, "Write an answer first")
+	if len(unblocks) != 0 {
+		t.Fatalf("unblocked without the right: %v", unblocks)
+	}
+	refuse.Store(true)
+	code, body = answer("TSK-3", "Trial", "")
+	check(code, body, 502, "Snapper refused the answer: Only a person can do this.")
+	refuse.Store(false)
+	before := lists.Load()
+	code, body = answer("TSK-3", "Trial", "")
+	check(code, body, 204)
+	code, body = get(s, "/api/v1/snapper/decisions")
+	check(code, body, 200)
+	if lists.Load() != before+1 || strings.Join(unblocks, ", ") != "TSK-3 Trial, TSK-3 Trial" {
+		t.Fatalf("lists=%d unblocks=%v", lists.Load(), unblocks)
+	}
+	code, body = answer("TSK-3", "Trial", "")
+	check(code, body, 409, "no longer waits for your answer")
 
 	t.Setenv("SNAPPER_API_TOKEN", "")
 	code, body = get(&Server{}, "/api/v1/snapper/decisions")

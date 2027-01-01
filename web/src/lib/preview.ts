@@ -123,6 +123,14 @@ const previewSnapperTasks = ([
   updated_at: new Date(Date.now() - index * 3600000).toISOString(), url: "https://example.invalid/tasks/" + identifier,
 }));
 
+const previewSnapperDecisions = ([
+  ["question", "SNP-2", "SNP-2: Fix checkout totals on small screens", "Which phone should the totals be checked on?", "/t/SNP-2"],
+  ["request", "SNP-5", "SNP-5: Archive the old receipt template", "Codex asks to archive SNP-5.", "/inbox?open=a1"],
+] as const).map(([kind, task, title, context, path]) => ({
+  source: "Snapper", id: task, kind, task, title, context, options: [], recommended: null,
+  asked_by: "Codex", asked_at: now, url: "https://example.invalid" + path,
+}));
+
 const previewRepoFiles: Record<string, string> = {
   "README.md": "# Demo shop\n\nMinimal storefront checkout service.\n\n```bash\nbun run dev\n```\n\n```go\nfunc main() {\n\tlog.Println(\"listening on :8080\")\n}\n```\n",
   "src/checkout.ts": "export interface CartItem {\n  sku: string;\n  quantity: number;\n  unitCents: number;\n}\n\nexport function calculateTotal(items: CartItem[], taxRate = 0.08): number {\n  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0);\n  return Math.round(subtotal * (1 + taxRate));\n}\n",
@@ -140,7 +148,7 @@ export const appFetch = async (input: RequestInfo | URL, init?: RequestInit): Pr
     const provider = previewProviders.find(p => p.id === searchParams.get("provider"));
     return Response.json(provider?.models.map(name => ({ id: provider.id + "/" + name, name })) ?? []);
   }
-  if (pathname === "/api/v1/snapper/decisions") return Response.json({ configured: false, fetched_at: null, decisions: [] });
+  if (pathname === "/api/v1/snapper/decisions") return Response.json({ configured: true, fetched_at: now, decisions: previewSnapperDecisions });
   if (pathname === "/api/v1/snapper/tasks") {
     const includeDone = searchParams.get("include_done") === "true";
     return Response.json({ configured: true, fetched_at: now, tasks: previewSnapperTasks.filter(t => includeDone || t.status !== "done") });

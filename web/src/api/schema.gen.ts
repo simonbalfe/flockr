@@ -799,6 +799,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/snapper/tasks/{identifier}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post API v1 snapper tasks by identifier answer */
+        post: operations["post-api-v1-snapper-tasks-by-identifier-answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spans": {
         parameters: {
             query?: never;
@@ -1072,6 +1089,15 @@ export interface components {
              */
             readonly $schema?: string;
             agents: components["schemas"]["ActorsAgent"][] | null;
+        };
+        AnswerSnapperTaskInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AnswerSnapperTaskInputBody.json
+             */
+            readonly $schema?: string;
+            answer: string;
         };
         AuthConfig: {
             headers?: {
@@ -1482,9 +1508,12 @@ export interface components {
             asked_by: string | null;
             context: string;
             id: string;
+            /** @enum {string} */
+            kind: "request" | "question" | "blocked" | "review";
             options: string[];
             recommended: string | null;
             source: string;
+            task: string;
             title: string;
             url: string;
         };
@@ -4069,6 +4098,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SnapperTaskResponseBody"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-api-v1-snapper-tasks-by-identifier-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerSnapperTaskInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

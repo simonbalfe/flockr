@@ -29,7 +29,6 @@ const (
 	snapperMaxBytes       = 32 << 20
 	snapperTitleRunes     = 300
 	snapperContextRunes   = 4000
-	snapperUncheckedShown = 10
 )
 
 type snapperOp string
@@ -41,6 +40,7 @@ const (
 	snapperUserList    snapperOp = "user.list"
 	snapperMe          snapperOp = "me.get"
 	snapperApproval    snapperOp = "approval.list"
+	snapperTaskUnblock snapperOp = "task.unblock"
 )
 
 var (
@@ -126,11 +126,12 @@ type snapperRow struct {
 	BlockedAt       *string `json:"blockedAt"`
 	ReviewerID      *string `json:"reviewerId"`
 	ReviewAskedAt   *string `json:"reviewAskedAt"`
-	VettedBy        *string `json:"vettedBy"`
 }
 
 type ExternalDecision struct {
 	Source      string   `json:"source"`
+	Kind        string   `json:"kind" enum:"request,question,blocked,review"`
+	Task        string   `json:"task"`
 	ID          string   `json:"id"`
 	Title       string   `json:"title"`
 	Context     string   `json:"context"`
@@ -146,6 +147,13 @@ type SnapperDecisionsResponse struct {
 		Configured bool               `json:"configured"`
 		FetchedAt  *string            `json:"fetched_at"`
 		Decisions  []ExternalDecision `json:"decisions" nullable:"false"`
+	}
+}
+
+type AnswerSnapperTaskInput struct {
+	Identifier string `path:"identifier"`
+	Body       struct {
+		Answer string `json:"answer" minLength:"1" maxLength:"20000"`
 	}
 }
 
@@ -261,6 +269,23 @@ func (s *Server) registerSnapper(api huma.API) {
 		return out, nil
 	})
 
+	huma.Post(api, "/api/v1/snapper/tasks/{identifier}/answer", func(ctx context.Context, in *AnswerSnapperTaskInput) (*struct{}, error) {
+		client, ok := s.snapperClient()
+		if !ok {
+			return nil, huma.Error404NotFound("Snapper is not set up: add SNAPPER_API_TOKEN")
+		}
+		if !snapperIdentifier.MatchString(in.Identifier) {
+			return nil, huma.Error404NotFound(errSnapperNotFound.Error())
+		}
+		if strings.TrimSpace(in.Body.Answer) == "" {
+			return nil, huma.Error422UnprocessableEntity("Write an answer first")
+		}
+		if err := s.answerSnapperTask(ctx, client, in.Identifier, in.Body.Answer); err != nil {
+			return nil, err
+		}
+		return &struct{}{}, nil
+	})
+
 	huma.Get(api, "/api/v1/snapper/tasks/{identifier}", func(ctx context.Context, in *GetSnapperTaskInput) (*SnapperTaskResponse, error) {
 		client, ok := s.snapperClient()
 		if !ok {
@@ -278,6 +303,44 @@ func (s *Server) registerSnapper(api huma.API) {
 		}
 		return out, nil
 	})
+}
+
+func (s *Server) answerSnapperTask(ctx context.Context, client snapperClient, identifier, answer string) error {
+	var me struct {
+		UserID string `json:"userId"`
+	}
+	if err := client.call(ctx, snapperMe, map[string]any{}, &me); err != nil {
+		return huma.Error502BadGateway(err.Error())
+	}
+	var got struct {
+		Task snapperRow `json:"task"`
+	}
+	err := client.call(ctx, snapperTaskGet, map[string]string{"task": identifier}, &got)
+	if errors.Is(err, errSnapperNotFound) {
+		return huma.Error404NotFound(err.Error())
+	}
+	if err != nil {
+		return huma.Error502BadGateway(err.Error())
+	}
+	if !got.Task.asks(me.UserID) {
+		s.forgetSnapper()
+		return huma.Error409Conflict(identifier + " no longer waits for your answer")
+	}
+	var done struct{}
+	if err := client.call(ctx, snapperTaskUnblock, map[string]string{"task": identifier, "answer": answer}, &done); err != nil {
+		return huma.Error502BadGateway(err.Error())
+	}
+	s.forgetSnapper()
+	return nil
+}
+
+func (s *Server) forgetSnapper() {
+	s.snapper.forget()
+	s.snapperWaiting.forget()
+}
+
+func (r snapperRow) asks(userID string) bool {
+	return r.ArchivedAt == nil && r.Status != "done" && r.BlockedBy != nil && *r.BlockedBy == userID && r.BlockKind != nil && *r.BlockKind == "needs_input"
 }
 
 func (s *Server) snapperClient() (snapperClient, bool) {
@@ -320,6 +383,8 @@ func (c snapperClient) call(ctx context.Context, op snapperOp, input, out any) e
 	}
 	defer resp.Body.Close()
 	switch {
+	case op == snapperTaskUnblock && resp.StatusCode != http.StatusOK:
+		return snapperRefusal(resp)
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return errors.New("Snapper refused the token in SNAPPER_API_TOKEN")
 	case resp.StatusCode == http.StatusNotFound && (op == snapperTaskGet || op == snapperCommentList):
@@ -334,6 +399,24 @@ func (c snapperClient) call(ctx context.Context, op snapperOp, input, out any) e
 		return errors.New("Snapper's answer could not be read")
 	}
 	return nil
+}
+
+func snapperRefusal(resp *http.Response) error {
+	var body struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, snapperMaxBytes)).Decode(&body) != nil || body.Error.Message == "" {
+		return fmt.Errorf("Snapper answered with status %d", resp.StatusCode)
+	}
+	return errors.New("Snapper refused the answer: " + snapperCut(body.Error.Message, snapperTitleRunes))
+}
+
+func (c *snapperCache[T]) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.key, c.flight = "", nil
 }
 
 func (c *snapperCache[T]) fresh(key string) (T, bool) {
@@ -571,8 +654,14 @@ func snapperDecisions(base string, waiting snapperWaiting, list snapperList, now
 		if *row.BlockKind != "awaiting_approval" && (*row.BlockKind != "needs_input" || asked[row.Identifier]) {
 			continue
 		}
+		kind := "blocked"
+		if row.asks(waiting.userID) {
+			kind = "question"
+		}
 		decision := ExternalDecision{
 			Source:  "Snapper",
+			Kind:    kind,
+			Task:    row.Identifier,
 			ID:      row.ID,
 			Title:   snapperCut(row.Identifier+": "+row.Title, snapperTitleRunes),
 			Options: []string{},
@@ -592,17 +681,12 @@ func snapperDecisions(base string, waiting snapperWaiting, list snapperList, now
 		}
 		out = append(out, decision)
 	}
-	unchecked := []snapperRow{}
 	for _, row := range list.rows {
-		if row.Status == "done" {
-			continue
-		}
-		if row.VettedBy == nil && row.Kind == "task" && row.Status != "backlog" {
-			unchecked = append(unchecked, row)
-		}
-		if row.ReviewAskedAt != nil && row.ReviewerID != nil && *row.ReviewerID == waiting.userID {
+		if row.Status != "done" && row.ReviewAskedAt != nil && row.ReviewerID != nil && *row.ReviewerID == waiting.userID {
 			out = append(out, ExternalDecision{
 				Source:  "Snapper",
+				Kind:    "review",
+				Task:    row.Identifier,
 				ID:      row.ID + ":review",
 				Title:   snapperCut("Review "+row.Identifier+": "+row.Title, snapperTitleRunes),
 				Options: []string{},
@@ -611,33 +695,8 @@ func snapperDecisions(base string, waiting snapperWaiting, list snapperList, now
 			})
 		}
 	}
-	if len(unchecked) > 0 {
-		out = append(out, snapperUnchecked(home, unchecked))
-	}
 	slices.SortStableFunc(out, func(a, b ExternalDecision) int { return cmp.Compare(a.AskedAt, b.AskedAt) })
 	return out
-}
-
-func snapperUnchecked(home string, rows []snapperRow) ExternalDecision {
-	slices.SortStableFunc(rows, func(a, b snapperRow) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
-	title := fmt.Sprintf("%d tasks need your check before an agent can start them", len(rows))
-	if len(rows) == 1 {
-		title = "1 task needs your check before an agent can start it"
-	}
-	var lines strings.Builder
-	lines.WriteString("Open a task in Snapper and press **Mark as checked**. Newest first:\n")
-	for _, row := range rows[:min(len(rows), snapperUncheckedShown)] {
-		fmt.Fprintf(&lines, "\n- [%s](%s/t/%s) %s", row.Identifier, home, url.PathEscape(row.Identifier), snapperCut(row.Title, snapperTitleRunes))
-	}
-	return ExternalDecision{
-		Source:  "Snapper",
-		ID:      "unchecked",
-		Title:   title,
-		Context: lines.String(),
-		Options: []string{},
-		AskedAt: rows[0].UpdatedAt,
-		URL:     home,
-	}
 }
 
 func (r snapperApprovalRow) decision(home string) (ExternalDecision, string) {
@@ -651,6 +710,7 @@ func (r snapperApprovalRow) decision(home string) (ExternalDecision, string) {
 	_ = json.Unmarshal(r.Input, &input)
 	out := ExternalDecision{
 		Source:  "Snapper",
+		Kind:    "request",
 		ID:      r.ID,
 		Options: []string{},
 		AskedBy: r.AgentName,
@@ -670,6 +730,9 @@ func (r snapperApprovalRow) decision(home string) (ExternalDecision, string) {
 	task := strings.ToUpper(input.Task)
 	if snapperIdentifier.MatchString(task) && !strings.Contains(title, task) {
 		title = task + ": " + title
+	}
+	if snapperIdentifier.MatchString(task) {
+		out.Task = task
 	}
 	out.Title = snapperCut(title, snapperTitleRunes)
 	parts := []string{r.Summary}
