@@ -3,7 +3,7 @@ import { streamdownCodePlugin } from "../../lib/code-highlight";
 import { Failure, Markdown } from "../issues/SnapperTaskDialog";
 import { webUrl } from "../issues/snapper";
 import { useAnswerSnapper, type ExternalDecision, type ExternalDecisions } from "./externalDecisions";
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { demoMode, useDemo } from "../issues/useWorkDemo";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../api/v1";
@@ -159,7 +159,7 @@ function DecisionMarkdown({ children }: { children: string }) {
 }
 
 const Id = ({ label }: { label: string }) => (
-  <span className="mr-2 font-mono text-xs font-normal text-zinc-500">{label}</span>
+  <span className="mr-1 whitespace-nowrap font-mono text-xs font-normal text-zinc-600">{label} </span>
 );
 
 function Details({ children }: { children: ReactNode }) {
@@ -327,20 +327,20 @@ export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFl
                 disabled={resolveDecisionMut.isPending}
                 className={`min-h-11 w-full rounded-lg border px-3.5 py-2 text-left disabled:opacity-50 ${
                   opt.recommended
-                    ? "border-emerald-700 bg-emerald-700 text-white enabled:hover:bg-emerald-800"
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-950 enabled:hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-50 dark:enabled:hover:bg-emerald-900"
                     : "border-slate-300 bg-white text-zinc-900 enabled:hover:bg-slate-50 dark:border-slate-700 dark:enabled:hover:bg-slate-900"
                 }`}
                 onClick={() => resolveDecisionMut.mutate({ id: d.id, chosen: opt.label })}
               >
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-sm font-semibold leading-snug">{saving ? "Saving…" : opt.label}</span>
-                  {opt.recommended && <span className="text-xs font-medium text-emerald-100">Recommended</span>}
+                  {opt.recommended && <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">Recommended</span>}
                   {opt.destructive && (
                     <span className="rounded bg-red-700 px-1.5 py-0.5 text-xs font-semibold text-white">Cannot undo</span>
                   )}
                 </span>
                 {opt.does && (
-                  <span className={`block text-[13px] leading-snug ${opt.recommended ? "text-emerald-50" : "text-zinc-600"}`}>
+                  <span className={`mt-0.5 block text-[13px] leading-snug ${opt.recommended ? "text-emerald-900 dark:text-emerald-100" : "text-zinc-600"}`}>
                     {opt.does}
                   </span>
                 )}
@@ -386,16 +386,23 @@ export function Decision({ decision: d, onFlash }: { decision: DecisionRow; onFl
 export function InboxView({ decisions, external, onFlash }: InboxViewProps) {
   const [picked, setPicked] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
+  const question = useRef<HTMLDivElement>(null);
   const rows = [
     ...decisions.map(d => ({ key: d.id, at: Date.parse(d.created_at), label: formatDecisionKey(d.number), title: d.title, node: <Decision key={d.id} decision={d} onFlash={onFlash} /> })),
     ...external.items.map(d => ({ key: d.source + d.id, at: Date.parse(d.asked_at), label: d.task, title: d.title, node: <External key={d.source + d.id} decision={d} onFlash={onFlash} /> })),
   ].sort((a, b) => a.at - b.at);
   const shown = rows.find(row => row.key === picked) ?? rows[0];
-  if (shown && shown.key !== picked && !external.pending) setPicked(shown.key);
+  const shownKey = shown?.key ?? "";
+  useEffect(() => {
+    if (!external.pending && shownKey !== picked) setPicked(shownKey);
+  }, [external.pending, shownKey, picked]);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+  }, [shownKey]);
   const next = rows.filter(row => row !== shown);
   const open = (key: string) => {
     setPicked(key);
-    scroller.current?.scrollTo({ top: 0 });
+    question.current?.focus({ preventScroll: true });
   };
   return (
     <>
@@ -404,18 +411,18 @@ export function InboxView({ decisions, external, onFlash }: InboxViewProps) {
         <div className="workspace-body">
           {external.error && <Failure message={external.error} onRetry={external.retry} />}
           {shown ? (
-            <section>
+            <section className="max-w-2xl">
               <SectionTitle count={rows.length}>
                 <CircleAlert className="text-amber-700" size={18} />Needs you
               </SectionTitle>
-              <div className="ui-list">{shown.node}</div>
+              <div ref={question} tabIndex={-1} className="ui-list" aria-label={shown.title} role="group">{shown.node}</div>
               {!!next.length && (
-                <div className="mt-4 max-w-2xl">
+                <div className="mt-1">
                   <h3 className="mb-1 text-[13px] font-semibold text-zinc-600">Next</h3>
                   <ul className="ui-list">
                     {next.map(row => (
                       <li key={row.key}>
-                        <button type="button" onClick={() => open(row.key)} className="block min-h-11 w-full truncate py-2.5 text-left text-sm text-zinc-800 hover:bg-zinc-50">
+                        <button type="button" onClick={() => open(row.key)} className="block min-h-11 w-full py-2.5 text-left text-sm text-zinc-800 [overflow-wrap:anywhere] hover:bg-zinc-50">
                           {row.label && <Id label={row.label} />}
                           {row.title}
                         </button>
